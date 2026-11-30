@@ -162,6 +162,18 @@ $env:RUSTC = "$T\bin\rustc.exe"; $env:PATH = "$T\bin;$env:PATH"
 cargo build --release   # a crate set up like test/rust/qemu-demo
 ```
 
+### Releases
+
+A release `toolchain-YYYY-MM-DD` is made by hand from the artifacts of the CI
+and Windows runs on one `main` commit: the two archives, their SBOMs and
+`VERSIONS`. When it is published,
+[`scripts/tag-forks.sh`](scripts/tag-forks.sh) `toolchain-YYYY-MM-DD` tags
+the fork commits it is built from (rust, llvm-project and qemu from
+`VERSIONS`, object from that rust commit's `Cargo.lock`) as
+`rx-rust/toolchain-YYYY-MM-DD` in each fork, so they stay reachable when the
+branches move. It never moves an existing tag. It prints the "Sources" table
+for the release notes, which links each fork by that tag.
+
 The tests use `../qemu/build/qemu-system-rx` (CDEF-inc/qemu, built as in
 [`docs/NOTES-qemu.md`](docs/NOTES-qemu.md)) when it exists, else
 `qemu-system-rx` from `PATH`.
