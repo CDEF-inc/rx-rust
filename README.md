@@ -174,6 +174,16 @@ the fork commits it is built from (rust, llvm-project and qemu from
 branches move. It never moves an existing tag. It prints the "Sources" table
 for the release notes, which links each fork by that tag.
 
+Then [`scripts/dtrack-upload.sh`](scripts/dtrack-upload.sh)
+`toolchain-YYYY-MM-DD` registers the release's CycloneDX SBOMs in
+Dependency-Track (`DTRACK_URL`, default https://sbom-tracer.cdef-inc.com),
+as the version `toolchain-YYYY-MM-DD` of the projects
+`rx-toolchain-x86_64-linux` and `rx-toolchain-x86_64-windows`. It needs an
+API key in `DEPENDENCYTRACK_APIKEY` (BOM_UPLOAD, PROJECT_CREATION_UPLOAD,
+VIEW_PORTFOLIO), and checks that each project has the SBOM's components.
+The "SBOM upload" workflow runs it when a release is published (or by hand),
+with the Actions secret `DEPENDENCYTRACK_APIKEY`.
+
 The tests use `../qemu/build/qemu-system-rx` (CDEF-inc/qemu, built as in
 [`docs/NOTES-qemu.md`](docs/NOTES-qemu.md)) when it exists, else
 `qemu-system-rx` from `PATH`.

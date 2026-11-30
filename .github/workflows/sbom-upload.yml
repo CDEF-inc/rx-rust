@@ -1,0 +1,27 @@
+# Registers a release's CycloneDX SBOMs in Dependency-Track
+# (scripts/dtrack-upload.sh; OpenChain policy §6.1, #221): when a release is
+# published, or by hand for a release named in the input. The API key is the
+# Actions secret DEPENDENCYTRACK_APIKEY (of the repository or the
+# organization).
+name: SBOM upload
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release tag (toolchain-YYYY-MM-DD)"
+        required: true
+
+jobs:
+  upload:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DEPENDENCYTRACK_APIKEY: ${{ secrets.DEPENDENCYTRACK_APIKEY }}
+          RELEASE: ${{ github.event.release.tag_name || inputs.release }}
+        run: bash scripts/dtrack-upload.sh "$RELEASE"
