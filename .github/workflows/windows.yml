@@ -16,6 +16,7 @@ on:
       - .github/workflows/windows.yml
       - scripts/build-windows.sh
       - scripts/dist-toolchain-windows.sh
+      - scripts/licenses.py
       - scripts/msvc.bat
   push:
     branches: [main]
@@ -51,8 +52,9 @@ jobs:
             # -c: the pack has the prebuilt rx-none-elf core.
             echo "rustc=rustc-$v-$rust-$s-c"
             echo "lldb=lldb-$v-$llvm-$s"
-            # -p: the pack has qemu-windows.packages (for the SBOM).
-            echo "qemu=qemu-$v-$qemu-$s-p"
+            # -p: the pack has qemu-windows.packages (for the SBOM); -l: and
+            # the packages' license files (for THIRD_PARTY_LICENSES).
+            echo "qemu=qemu-$v-$qemu-$s-pl"
           } | tee -a "$GITHUB_OUTPUT"
 
   build:
@@ -111,6 +113,18 @@ jobs:
             printf '%s\t%s\t%s\n' "$(basename "$f")" "$o" "$v"
           done > build/qemu-windows.packages
           cat build/qemu-windows.packages
+          # Their license files (share/licenses/NAME), for THIRD_PARTY_LICENSES
+          # (scripts/licenses.py): build/qemu-windows-licenses/NAME, NAME being
+          # the package without mingw-w64-ucrt-x86_64-.
+          mkdir -p build/qemu-windows-licenses
+          for o in $(cut -f2 build/qemu-windows.packages | sort -u); do
+            n=${o#mingw-w64-ucrt-x86_64-}
+            pacman -Qlq "$o" | grep '/share/licenses/.*[^/]$' | while read -r f; do
+              mkdir -p "build/qemu-windows-licenses/$n"
+              cp "$f" "build/qemu-windows-licenses/$n/"
+            done
+          done
+          ls -R build/qemu-windows-licenses
       - if: steps.hit.outputs.cache-hit != 'true'
         shell: bash
         run: |
@@ -124,7 +138,7 @@ jobs:
             ls $h/stage1/lib/rustlib/rx-none-elf/lib/libcore-*.rlib
             p="build/llvm/bin/lld.exe build/llvm/bin/llvm-*.exe $h/stage1/bin $h/stage1/lib/rustlib/$host $h/stage1/lib/rustlib/rx-none-elf $h/stage0/bin/cargo.exe" ;;
           lldb) p="build/lldb/bin/lldb.exe build/lldb/bin/liblldb.dll" ;;
-          qemu) p="build/qemu-windows build/qemu-windows.packages" ;;
+          qemu) p="build/qemu-windows build/qemu-windows.packages build/qemu-windows-licenses" ;;
           esac
           tar -cf build/ci/${{ matrix.part }}.tar $p
       - if: steps.hit.outputs.cache-hit != 'true'

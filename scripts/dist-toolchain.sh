@@ -29,6 +29,8 @@
 #              LLVM tools, LLDB)
 #   COPYING.QEMU  QEMU's (GPL-2.0), from CDEF-inc/qemu at the commit in
 #              VERSIONS
+#   THIRD_PARTY_LICENSES  every component (the SBOM's packages) with its
+#              copyright notices and license texts (scripts/licenses.py)
 #   SBOM.spdx.json, SBOM.cdx.json  the software bill of materials, as SPDX
 #              2.3 and as CycloneDX 1.6 (scripts/sbom.py), also written next
 #              to the archive as build/dist/NAME.spdx.json and NAME.cdx.json
@@ -187,6 +189,10 @@ python3 "$root/scripts/sbom.py" --out "$d/SBOM.spdx.json" --cyclonedx "$d/SBOM.c
   --qemu-version "$("$QEMU" --version | head -1)" --rustc-version "$("$s1/bin/rustc" -V)" \
   --cargo-version "$("$d/bin/cargo" -V)" \
   ${lldb_xml:+--libxml2 "$lldb_xml"} --libs "$tmp/libs.txt" --libs-kind deb --distro "$distro"
+# The list of the components with their copyright notices and license
+# texts; it also puts the crates' licenses into the SBOMs.
+python3 "$root/scripts/licenses.py" --sbom "$d/SBOM.spdx.json" --cyclonedx "$d/SBOM.cdx.json" \
+  --out "$d/THIRD_PARTY_LICENSES" --root "$root" --cache "$root/build/dist/license-cache"
 
 mkdir -p "$root/build/dist"
 out=$root/build/dist/$name.tar.xz

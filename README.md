@@ -407,6 +407,12 @@ the prebuilt toolchain archives:
   Linux; MinGW's DLLs on Windows) keep their own licenses, which the SBOMs
   list.
 
+Each archive's `THIRD_PARTY_LICENSES` lists every component (the packages of
+its SBOM: the forks, cargo, libxml2, the shared libraries and the crates
+compiled into rustc and the host std) and gives the copyright notices and
+license texts of each. [THIRD_PARTY.md](THIRD_PARTY.md) says what the
+third-party components are and where their texts come from.
+
 Unless you explicitly state otherwise, any contribution intentionally
 submitted for inclusion in the work by you, as defined in the Apache-2.0
 license, shall be dual licensed as above, without any additional terms or
