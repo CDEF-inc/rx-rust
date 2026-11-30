@@ -15,7 +15,7 @@
 #
 # Environment:
 #   DTRACK_URL      the server (default https://sbom-tracer.cdef-inc.com)
-#   DTRACK_API_KEY  an API key with BOM_UPLOAD, PROJECT_CREATION_UPLOAD and
+#   DEPENDENCYTRACK_APIKEY  an API key with BOM_UPLOAD, PROJECT_CREATION_UPLOAD and
 #                   VIEW_PORTFOLIO; it is passed to curl in a header file,
 #                   not on the command line, and never printed
 #
@@ -40,8 +40,8 @@ if [ $# -eq 0 ]; then
   set -- "$tmp"/rx-toolchain-*.cdx.json
 fi
 if [ -z "$dry" ]; then
-  [ -n "${DTRACK_API_KEY:-}" ] || { echo "set DTRACK_API_KEY" >&2; exit 2; }
-  printf 'X-Api-Key: %s\n' "$DTRACK_API_KEY" > "$tmp/key"
+  [ -n "${DEPENDENCYTRACK_APIKEY:-}" ] || { echo "set DEPENDENCYTRACK_APIKEY" >&2; exit 2; }
+  printf 'X-Api-Key: %s\n' "$DEPENDENCYTRACK_APIKEY" > "$tmp/key"
   chmod 600 "$tmp/key"
 fi
 

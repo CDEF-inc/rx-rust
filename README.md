@@ -179,8 +179,10 @@ Then [`scripts/dtrack-upload.sh`](scripts/dtrack-upload.sh)
 Dependency-Track (`DTRACK_URL`, default https://sbom-tracer.cdef-inc.com),
 as the version `toolchain-YYYY-MM-DD` of the projects
 `rx-toolchain-x86_64-linux` and `rx-toolchain-x86_64-windows`. It needs an
-API key in `DTRACK_API_KEY` (BOM_UPLOAD, PROJECT_CREATION_UPLOAD,
+API key in `DEPENDENCYTRACK_APIKEY` (BOM_UPLOAD, PROJECT_CREATION_UPLOAD,
 VIEW_PORTFOLIO), and checks that each project has the SBOM's components.
+The "SBOM upload" workflow runs it when a release is published (or by hand),
+with the Actions secret `DEPENDENCYTRACK_APIKEY`.
 
 The tests use `../qemu/build/qemu-system-rx` (CDEF-inc/qemu, built as in
 [`docs/NOTES-qemu.md`](docs/NOTES-qemu.md)) when it exists, else
