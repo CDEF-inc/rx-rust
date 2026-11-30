@@ -32,9 +32,12 @@ qemu=$(commit qemu)
 [ -n "$rust" ] && [ -n "$llvm" ] || { echo "VERSIONS has no rust or llvm-project commit" >&2; exit 2; }
 # object: pinned by rev in the rust fork's Cargo.toml, so Cargo.lock has
 # "git+https://github.com/CDEF-inc/object?rev=REV#REV" (none before rust#37).
-object=$(gh api -H 'Accept: application/vnd.github.raw' \
-  "repos/$org/rust/contents/Cargo.lock?ref=$rust" |
-  sed -n "s|^source = \"git+https://github.com/$org/object?rev=[0-9a-f]*#\([0-9a-f]*\)\"|\1|p" | sort -u)
+# A failed fetch must not pass for a lock without the fork: get the lock
+# first, and stop before tagging anything if that fails.
+lock=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$org/rust/contents/Cargo.lock?ref=$rust") &&
+  grep -q '^\[\[package\]\]' <<< "$lock" ||
+  { echo "cannot get Cargo.lock of rust $rust" >&2; exit 2; }
+object=$(sed -n "s|^source = \"git+https://github.com/$org/object?rev=[0-9a-f]*#\([0-9a-f]*\)\"|\1|p" <<< "$lock" | sort -u)
 [ "$(wc -l <<< "$object")" -le 1 ] || { echo "Cargo.lock has more than one object commit" >&2; exit 2; }
 
 # tag REPO COMMIT: create rx-rust/RELEASE on COMMIT in CDEF-inc/REPO, or check
