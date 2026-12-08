@@ -7,12 +7,16 @@
 #                 ~/.eclipse/com.renesas.platform_*)
 #   E2_PYTHON     Python 3 (default: the one bundled with e2 studio under
 #                 C:/Renesas/e2_studio, else python3)
-#   HW_PORT       the server's GDB port (61234)
+#   HW_PORT       the server's GDB port (41234)
+#                 (The defaults, 41234 here and LLDB_PORT 41235 in hw-lldb.sh, are
+#                 below 49152: Windows with Hyper-V or WSL reserves blocks of ports
+#                 above it, `netsh interface ipv4 show excludedportrange
+#                 protocol=tcp`, and listening on one fails, as 61235 did.)
 #   HW_BOARD      rx72m (default), rx74n or rx74m
 dc=${E2_DEBUGCOMP:-$(ls -d "$HOME"/.eclipse/com.renesas.platform_*/DebugComp/RX 2>/dev/null | head -1)}
 py=${E2_PYTHON:-$(ls /c/Renesas/e2_studio/eclipse/plugins/com.renesas.python3.*/bin/python.exe 2>/dev/null | head -1)}
 py=${py:-python3}
-port=${HW_PORT:-61234}
+port=${HW_PORT:-41234}
 board=${HW_BOARD:-rx72m}
 
 # start_server: start the server on $port and wait until it listens.

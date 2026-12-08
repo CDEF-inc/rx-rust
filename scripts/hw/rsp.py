@@ -19,7 +19,7 @@ def checksum(b):
 
 
 class Rsp:
-    def __init__(self, port=61234):
+    def __init__(self, port=41234):
         self.s = socket.create_connection(("localhost", port), timeout=60)
         self.buf = b""
         self.notes = []

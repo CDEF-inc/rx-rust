@@ -285,7 +285,7 @@ bridge that hides the server's quirks (non-stop mode only, its launch
 sequence, big-endian `p`) from LLDB:
 
 ```sh
-lldb ELF -o 'process connect --plugin gdb-remote listen://127.0.0.1:61235'  # in WSL
+lldb ELF -o 'process connect --plugin gdb-remote listen://127.0.0.1:41235'  # in WSL
 scripts/hw-lldb.sh ELF                                                     # in Git Bash
 ```
 
