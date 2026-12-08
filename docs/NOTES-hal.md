@@ -53,6 +53,11 @@ build.rs が次を行う。
    （CAN0/MB0 など）のレジスタはトップレベルに入れる（名前に MB0_ などが付いている）。同じアドレスのレジスタ
    （CAN の MCTLn_TX / MCTLn_RX）は alternateRegister にする。
 3. svd2rust 0.37（ライブラリ、`Target::None`）で `OUT_DIR/pac.rs` を生成し、lib.rs が `include!` する。
+   svd2rust はトークン列を 1 行に出すので、`split_lines` が `{` `;` `}` と属性の区切りで行を分けて
+   字下げする（トークンはそのまま）。1 行のままだと行番号情報がすべて pac.rs の 1 行目を指し、
+   LLDB でアクセサにステップインすると PAC 全体（数十 MB）の 1 行を表示していた。prettyplease は
+   syn で全体をパースするので、build script（opt-level 0）では RX74 で約 20 秒・2.8 GB かかる。
+   こちらは約 1 秒。
 
 ベースを切り下げるのは、svd2rust のレジスタブロックが `#[repr(C)]` の構造体だから。ベースが 4 の倍数でないと、
 レジスタのオフセットがそのサイズの倍数にならず、整列の詰め物でそのレジスタ以降が後ろにずれる。

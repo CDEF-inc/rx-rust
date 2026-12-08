@@ -19,6 +19,10 @@
 //! 8701_9006h, the RX72M's MTU1 at 000C_1291h) a register's offset is not a
 //! multiple of its size, and the alignment padding moves it and every
 //! register after it.
+//!
+//! svd2rust prints the code on one line; [`split_lines`] breaks it into one
+//! statement or item per line, so that a debugger stepping into an accessor
+//! shows that line, not the whole PAC.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -71,7 +75,152 @@ pub fn generate(device: &str) {
     config.skip_crate_attributes = true;
     let generation = svd2rust::generate(&svd, &config)
         .unwrap_or_else(|e| panic!("sfrx-pac: svd2rust failed: {e:?}"));
-    fs::write(out.join("pac.rs"), generation.lib_rs).unwrap();
+    fs::write(out.join("pac.rs"), split_lines(&generation.lib_rs)).unwrap();
+}
+
+/// Lays out svd2rust's output, a token stream printed on one line, one
+/// statement, item, field or attribute per line, indented by brace depth.
+/// A line break goes after `{`, after an attribute, after `;`, `}` and `,`
+/// right inside braces (statements, items, struct fields, match arms) but
+/// not between `}` and the `,` or `;` after it, and before `}` and
+/// attributes. Rustc's line info then points at a statement of an accessor
+/// instead of at a line that holds the whole PAC (tens of MB), which is what
+/// a debugger printed when it stepped into one.
+///
+/// Only the spaces at the breaks change: the text between two tokens is
+/// otherwise kept, and the literals (the doc strings among them) are copied
+/// as they are. prettyplease would lay it out more nicely, but it parses the
+/// whole PAC with syn first: in a build script (opt-level 0) that takes
+/// about 20 s and 2.8 GB for the RX74's 62 MB; this takes about a second.
+fn split_lines(src: &str) -> String {
+    let b = src.as_bytes();
+    let mut out = String::with_capacity(src.len() + src.len() / 4);
+    // The open delimiters: `{`, `(`, `[`, or `#` for an attribute's `[`.
+    let mut open: Vec<u8> = Vec::new();
+    // After `#` (and `!`): the `[` opens an attribute.
+    let mut attr = false;
+    // `<` less the `>` since the last `;`, `{` or `}`: in generics then, if
+    // positive (`->` and `=>` are not counted; a comparison only makes a
+    // `,` stay on its line).
+    let mut angle = 0usize;
+    let mut prev = "";
+    let mut pending = false; // a line break before the next token
+    let mut last = 0; // the end of the previous token
+    let mut i = 0;
+    while i < b.len() {
+        if b[i].is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        let end = token_end(b, i);
+        let tok = &src[i..end];
+        let closes = matches!(tok, "}" | ")" | "]");
+        let popped = if closes { open.pop() } else { None };
+        if tok == "}" || tok == "#" {
+            pending = true;
+        }
+        if pending && tok != "," && tok != ";" {
+            if !out.is_empty() {
+                out.push('\n');
+                for _ in 0..open.iter().filter(|&&d| d == b'{').count() {
+                    out.push_str("    ");
+                }
+            }
+            pending = false;
+        } else {
+            out.push_str(&src[last..i]);
+        }
+        out.push_str(tok);
+        match tok {
+            "{" | "(" => open.push(b[i]),
+            "[" => open.push(if attr { b'#' } else { b'[' }),
+            // Not in `[u8; 4]` or between a closure's `}` and its `)`.
+            ";" | "}" | "," => pending = angle == 0 && matches!(open.last(), None | Some(b'{')),
+            "]" => pending = popped == Some(b'#'),
+            _ => {}
+        }
+        if tok == "{" {
+            pending = true;
+        }
+        attr = tok == "#" || attr && tok == "!";
+        match tok {
+            "<" => angle += 1,
+            ">" if prev != "-" && prev != "=" => angle = angle.saturating_sub(1),
+            ";" | "{" | "}" => angle = 0,
+            _ => {}
+        }
+        prev = tok;
+        last = end;
+        i = end;
+    }
+    out.push('\n');
+    out
+}
+
+/// The end of the token that starts at `b[i]`: a string or char literal, a
+/// word (an identifier, keyword or number, with a literal's prefix or a raw
+/// identifier's `r#`), a lifetime's `'` or one punctuation character. Only
+/// the literals need to be exact: a break never falls inside the others.
+fn token_end(b: &[u8], i: usize) -> usize {
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c >= 0x80;
+    let escaped = |mut j: usize, q: u8| {
+        // j is just past the opening quote.
+        while b[j] != q {
+            j += if b[j] == b'\\' { 2 } else { 1 };
+        }
+        j + 1
+    };
+    match b[i] {
+        b'"' => escaped(i + 1, b'"'),
+        b'\'' => {
+            // A char literal ('a', '\n', '\u{1F600}') or a lifetime ('a).
+            if b[i + 1] == b'\\' {
+                return escaped(i + 1, b'\'');
+            }
+            let len = match b[i + 1] {
+                c if c < 0x80 => 1,
+                c if c < 0xe0 => 2,
+                c if c < 0xf0 => 3,
+                _ => 4,
+            };
+            if b.get(i + 1 + len) == Some(&b'\'') {
+                i + 2 + len
+            } else {
+                i + 1
+            }
+        }
+        c if word(c) => {
+            let mut j = i;
+            while j < b.len() && word(b[j]) {
+                j += 1;
+            }
+            match (&b[i..j], b.get(j)) {
+                (b"b" | b"c", Some(b'"')) => escaped(j + 1, b'"'),
+                (b"b", Some(b'\'')) => token_end(b, j),
+                (b"r" | b"br" | b"cr", Some(b'"' | b'#')) => {
+                    let hashes = b[j..].iter().take_while(|&&h| h == b'#').count();
+                    if b.get(j + hashes) != Some(&b'"') {
+                        // A raw identifier, r#type.
+                        let mut k = j + 1;
+                        while k < b.len() && word(b[k]) {
+                            k += 1;
+                        }
+                        return k;
+                    }
+                    let mut k = j + hashes + 1;
+                    while !(b[k] == b'"'
+                        && b.len() > k + hashes
+                        && b[k + 1..=k + hashes].iter().all(|&h| h == b'#'))
+                    {
+                        k += 1;
+                    }
+                    k + 1 + hashes
+                }
+                _ => j,
+            }
+        }
+        _ => i + 1,
+    }
 }
 
 fn find_sfrx(device: &str, var: &str) -> Option<PathBuf> {
