@@ -37,7 +37,7 @@ traps=$(wsl "$wroot/build/llvm/bin/llvm-nm" "$welf" | awk '$3 == "_TRAPS" {print
 [ -n "$traps" ] || { echo "no TRAPS in $elf" >&2; exit 2; }
 wp2=$(printf '%x' $((0x$traps + 4)))
 
-port=${LLDB_PORT:-61235}
+port=${LLDB_PORT:-41235}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # wsl.exe loses the arguments after a `bash -c` script, so what runs in WSL
