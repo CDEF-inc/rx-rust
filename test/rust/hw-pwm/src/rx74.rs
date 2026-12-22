@@ -6,7 +6,9 @@
 //! duty cycle does not depend on how long the loop takes for either level
 //! (a count of samples did: 2-3 % low in the dev build). The rising edges
 //! per time give the frequency. At 1 kHz: duty 0, 25, 50, 75 % and full; at
-//! 100 kHz: 50 %. LED1 is left glowing dimly (5 % at 1 kHz). Booted from
+//! 100 kHz: 50 %. Then GPTW14 out of P807 (GTIOC14B, the user LED LED2)
+//! at 2 kHz, 60 %, measured the same way while GPTW8 keeps running at 1
+//! kHz, 25 %. LED1 and LED2 are left glowing dimly (5 %). Booted from
 //! the code MRAM by scripts/hw-run.sh; the results are in `checks` /
 //! `failures` / `first_failure` / `finished`, the measurements in
 //! `pwm_values`.
@@ -21,9 +23,10 @@ use hw_board::hal::pwm::{Pwm, Timing};
 use hw_board::check;
 
 // Per measurement: high time per mille, rising edges. 1 kHz duty 25, 50,
-// 75 %; 100 kHz 50 %; then the reads of PF05 in the 1 kHz 50 % run.
+// 75 %; 100 kHz 50 %; then the reads of PF05 in the 1 kHz 50 % run; then
+// P807 (GPTW14, 2 kHz 60 %) and PF05 beside it (1 kHz 25 %).
 #[unsafe(no_mangle)]
-static mut pwm_values: [u32; 9] = [0; 9];
+static mut pwm_values: [u32; 12] = [0; 12];
 
 fn record(i: usize, v: u32) {
     unsafe { write_volatile(&raw mut pwm_values[i], v) };
@@ -33,10 +36,18 @@ fn rd32(a: usize) -> u32 {
     unsafe { read_volatile(a as *const u32) }
 }
 
-/// The level of PF05 (PIDR of port F, 16 bits).
+/// The level of pin `bit` of `port` (PIDR, 16 bits).
+fn pidr(port: usize, bit: u8) -> bool {
+    let pidr = unsafe { read_volatile((0x87c0_0004 + 0x20 * port) as *const u16) };
+    pidr & 1 << bit != 0
+}
+
 fn pf05() -> bool {
-    let pidr = unsafe { read_volatile(0x87c0_01e4_usize as *const u16) };
-    pidr & 1 << 5 != 0
+    pidr(0x0f, 5)
+}
+
+fn p807() -> bool {
+    pidr(0x08, 7)
 }
 
 /// A measurement of PF05 over a time, in CMT0 counts.
@@ -77,13 +88,13 @@ fn main() -> ! {
     p.cmt0.cmcr().write(|w| unsafe { w.cks().bits(0) });
     p.cmt0.cmcor().write(|w| unsafe { w.bits(0xffff) });
     p.cmt.cmstr0().write(|w| w.str0().set_bit());
-    // Samples PF05 for `us` microseconds. The counter wraps every 8.7 ms;
-    // the loop reads it far more often.
-    let sample = |us: u32| {
+    // Samples a pin (`level`) for `us` microseconds. The counter wraps
+    // every 8.7 ms; the loop reads it far more often.
+    let sample = |us: u32, level: fn() -> bool| {
         let counts = us as u64 * 7_500_000 / 1_000_000;
         let mut s = Samples { high: 0, total: 0, reads: 0, rising: 0 };
         let mut last = p.cmt0.cmcnt().read().bits();
-        let mut prev = pf05();
+        let mut prev = level();
         while s.total < counts {
             let now = p.cmt0.cmcnt().read().bits();
             let d = now.wrapping_sub(last) as u64;
@@ -92,7 +103,7 @@ fn main() -> ! {
             if prev {
                 s.high += d;
             }
-            let h = pf05();
+            let h = level();
             s.reads += 1;
             if h && !prev {
                 s.rising += 1;
@@ -117,15 +128,15 @@ fn main() -> ! {
 
     // Duty 0 and full: constant levels (after a period for the switch).
     let wait = |ms: u32| {
-        let _ = sample(ms * 1000);
+        let _ = sample(ms * 1000, pf05);
     };
     pwm.set_duty_cycle(0).unwrap();
     wait(2);
-    let s = sample(20_000);
+    let s = sample(20_000, pf05);
     check(11, s.high == 0 && s.reads > 10_000);
     pwm.set_duty_cycle_fully_on().unwrap();
     wait(2);
-    let s = sample(20_000);
+    let s = sample(20_000, pf05);
     check(12, s.high == s.total);
 
     // 25, 50, 75 %: the share of high samples within 1.5 %, 100 rising
@@ -133,7 +144,7 @@ fn main() -> ! {
     for (i, pct) in [25u8, 50, 75].into_iter().enumerate() {
         pwm.set_duty_cycle_percent(pct).unwrap();
         wait(2);
-        let s = sample(100_000);
+        let s = sample(100_000, pf05);
         record(2 * i, s.permille());
         record(2 * i + 1, s.rising);
         let want = pct as u32 * 10;
@@ -151,16 +162,39 @@ fn main() -> ! {
     check(19, pwm.timing() == Timing { tpcs: 0, period: 1_200, hz: 100_000 });
     pwm.set_duty_cycle_percent(50).unwrap();
     wait(1);
-    let s = sample(10_000);
+    let s = sample(10_000, pf05);
     record(6, s.permille());
     record(7, s.rising);
     check(20, s.permille().abs_diff(500) <= 30);
     check(21, (990..=1010).contains(&s.rising));
 
-    // Leave LED1 glowing dimly: 1 kHz, 5 %.
+    // --- GPTW14 on P807 at 2 kHz (period 60000 counts at GTCLK / 1), 60 %,
+    // beside GPTW8 at 1 kHz, 25 %
     let (gptw8, pf05_pin) = pwm.free();
     let mut pwm = Pwm::gptw8(gptw8, pf05_pin, 1_000, &clocks);
+    pwm.set_duty_cycle_percent(25).unwrap();
+    let mut pwm14 = Pwm::gptw14(p.gptw14, pins.p807, 2_000, &clocks);
+    check(22, pwm14.timing() == Timing { tpcs: 0, period: 60_000, hz: 2_000 });
+    // P807PFS: PSEL = 3 (GTIOC14B), PMR; GPTW14's GTCR, GTIOR and GTPR
+    let pfs = rd32(0x87c0_0800 + 0x40 * 0x08 + 4 * 7);
+    check(23, pfs >> 24 & 0x7f == 3 && pfs & 1 << 16 != 0);
+    let g14 = |off: usize| rd32(0x8742_ce00 + off);
+    check(24, g14(0x2c) == 0x0000_0001 && g14(0x34) == 0x0109_0000 && g14(0x64) == 59_999);
+    pwm14.set_duty_cycle_percent(60).unwrap();
+    wait(2);
+    let s = sample(100_000, p807);
+    record(9, s.permille());
+    record(10, s.rising);
+    check(25, s.permille().abs_diff(600) <= 15);
+    check(26, (199..=201).contains(&s.rising));
+    // GPTW8 is not disturbed by GPTW14.
+    let s = sample(100_000, pf05);
+    record(11, s.permille());
+    check(27, s.permille().abs_diff(250) <= 15);
+
+    // Leave LED1 and LED2 glowing dimly: 5 %.
     pwm.set_duty_cycle_percent(5).unwrap();
+    pwm14.set_duty_cycle_percent(5).unwrap();
     p.cmt.cmstr0().write(|w| w.str0().clear_bit());
     hw_board::finish()
 }
