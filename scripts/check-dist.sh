@@ -4,7 +4,8 @@
 # builds test/rust/qemu-demo (release and dev) with its rustc, cargo and
 # rust-lld and runs it on its qemu-system-rx (run-rust-rom.sh with
 # TOOLCHAIN), once more (release) without RUSTC_BOOTSTRAP, on the archive's
-# prebuilt rx-none-elf core (NO_BOOTSTRAP), then runs its ld.lld and lldb, and looks for its SBOM.
+# prebuilt rx-none-elf core (NO_BOOTSTRAP), then runs its ld.lld and lldb,
+# and looks for its SBOM, its licenses and THIRD_PARTY_LICENSES.
 #
 #   check-dist.sh ARCHIVE.tar.xz|ARCHIVE.zip
 #
@@ -76,5 +77,17 @@ if [ -z "$missing" ] && grep -q 'GNU GENERAL PUBLIC LICENSE' "$T/COPYING.QEMU" &
   echo "ok    licenses: COPYRIGHT, LICENSE-APACHE, LICENSE-MIT, LICENSE.TXT, COPYING.QEMU"
 else
   echo "FAIL  licenses: missing or wrong:${missing:- COPYING.QEMU / LICENSE.TXT}"; status=1
+fi
+# THIRD_PARTY_LICENSES (scripts/licenses.py): a section for every package
+# of the SBOM but the archive itself (the SPDX ids less the document's and
+# the archive's).
+f=$T/THIRD_PARTY_LICENSES
+want=$(( $(grep -c '"SPDXID"' "$T/SBOM.spdx.json" 2>/dev/null || echo 2) - 2 ))
+have=$(grep -c '^== Component: ' "$f" 2>/dev/null || true)
+if [ -s "$f" ] && [ "$want" -gt 0 ] && [ "${have:-0}" -eq "$want" ] &&
+   grep -q '^== Component: libxml2 ' "$f" && grep -q '^== Component: cargo ' "$f"; then
+  echo "ok    THIRD_PARTY_LICENSES: $have components, as in the SBOM"
+else
+  echo "FAIL  THIRD_PARTY_LICENSES: ${have:-0} components, the SBOM has $want"; status=1
 fi
 exit $status
