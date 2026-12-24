@@ -71,6 +71,8 @@ dependencies = [
  "critical-section",
  "hw-board",
  "rx-rt",
+ "rx72-pac",
+ "rx74-pac",
 ]
 
 [[package]]

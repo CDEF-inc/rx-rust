@@ -219,7 +219,9 @@ dependencies = [
  "hw-board",
  "rx-rt",
  "rx72-hal",
+ "rx72-pac",
  "rx74-hal",
+ "rx74-pac",
 ]
 
 [[package]]

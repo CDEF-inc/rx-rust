@@ -69,9 +69,56 @@ pub fn generate(device: &str) {
     let mut config = svd2rust::Config::default();
     config.target = svd2rust::Target::None;
     config.skip_crate_attributes = true;
+    // Each peripheral (its type, its register block and its field in
+    // `Peripherals`) behind a feature of its name in snake case (`rsci12`,
+    // `adc_b`): rustc then compiles only the peripherals a crate enables,
+    // a small part of the chip for a HAL.
+    config.feature_peripheral = true;
     let generation = svd2rust::generate(&svd, &config)
         .unwrap_or_else(|e| panic!("sfrx-pac: svd2rust failed: {e:?}"));
+    check_features(device, &generation.lib_rs);
     fs::write(out.join("pac.rs"), generation.lib_rs).unwrap();
+}
+
+/// Stops the build unless the PAC's Cargo.toml declares a feature for every
+/// peripheral of the generated code and lists it in `all-peripherals`:
+/// cargo cannot enable a feature the manifest does not declare. The message
+/// gives the lines for the manifest.
+fn check_features(device: &str, pac: &str) {
+    let dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let manifest_path = dir.join("Cargo.toml");
+    println!("cargo:rerun-if-changed={}", manifest_path.display());
+    let manifest = fs::read_to_string(&manifest_path).unwrap();
+    let all = manifest
+        .split_once("all-peripherals = [")
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map_or("", |(list, _)| list);
+    let mut names: Vec<&str> = pac
+        .split("feature = \"")
+        .skip(1)
+        .filter_map(|s| s.split('"').next())
+        .filter(|n| *n != "critical-section")
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    let missing: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|n| {
+            let declared = manifest.lines().any(|l| l.starts_with(&format!("{n} = []")));
+            !declared || !all.contains(&format!("\"{n}\""))
+        })
+        .collect();
+    if !missing.is_empty() {
+        panic!(
+            "sfrx-pac: {} does not declare the features of these {device} peripherals, \
+             or does not list them in all-peripherals: {}\n\
+             The peripheral features of {device}:\n{}",
+            manifest_path.display(),
+            missing.join(", "),
+            names.iter().map(|n| format!("{n} = []\n")).collect::<String>()
+        );
+    }
 }
 
 fn find_sfrx(device: &str, var: &str) -> Option<PathBuf> {

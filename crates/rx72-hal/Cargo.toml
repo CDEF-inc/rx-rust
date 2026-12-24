@@ -11,7 +11,7 @@ test = false
 bench = false
 
 [dependencies]
-rx72-pac = { path = "../rx72-pac", features = ["critical-section"] }
+rx72-pac = { path = "../rx72-pac", features = ["critical-section", "cmt2", "dmac", "iwdt", "mtu6", "riic0", "rspi2", "s12ad", "s12ad1", "sci2", "sci6", "system", "temps", "tempsconst", "wdt"] }
 critical-section = "1.2"
 # From crates.io, so that the HAL's types implement the same traits as the
 # ones drivers and embedded-hal-bus use.
@@ -27,7 +27,7 @@ embedded-hal-async = { version = "1.0", optional = true }
 rx72m = ["rx72-pac/rx72m"]
 rx72n = ["rx72-pac/rx72n"]
 # hal::time: the embassy-time driver on CMTW0 / CMTW1.
-embassy-time-driver = ["dep:embassy-time-driver", "dep:embassy-time-queue-utils"]
+embassy-time-driver = ["dep:embassy-time-driver", "dep:embassy-time-queue-utils", "rx72-pac/cmtw0", "rx72-pac/cmtw1"]
 # Interrupt-driven drivers: serial::AsyncSerial (embedded-io-async),
 # sci_i2c::AsyncSciI2c (embedded-hal-async),
 # spi::AsyncSpi (embedded-hal-async, on two DMA channels), and the DMA
