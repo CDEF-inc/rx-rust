@@ -5,6 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
+rx72-pac = { path = "../../../crates/rx72-pac", optional = true }
+rx74-pac = { path = "../../../crates/rx74-pac", optional = true }
 rx-rt = { path = "../../../crates/rx-rt", features = ["critical-section", "executor"] }
 hw-board = { path = "../hw-board" }
 critical-section = "1.2"
@@ -16,9 +18,9 @@ rx74-hal = { path = "../../../crates/rx74-hal", optional = true }
 
 [features]
 # The board: exactly one of these (hw-board).
-ap-rx72m = ["hw-board/ap-rx72m", "rx72-hal/async"]
-ek-rx74n = ["hw-board/ek-rx74n", "rx74-hal/async"]
-ek-rx74m = ["hw-board/ek-rx74m", "rx74-hal/async"]
+ap-rx72m = ["hw-board/ap-rx72m", "rx72-hal/async", "rx72-pac/cmt", "rx72-pac/cmt0"]
+ek-rx74n = ["hw-board/ek-rx74n", "rx74-hal/async", "rx74-pac/cmt", "rx74-pac/cmt0", "rx74-pac/mstpreg"]
+ek-rx74m = ["hw-board/ek-rx74m", "rx74-hal/async", "rx74-pac/cmt", "rx74-pac/cmt0", "rx74-pac/mstpreg"]
 
 [[bin]]
 name = "hw-dma"

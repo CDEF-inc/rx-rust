@@ -31,7 +31,7 @@ async tasks (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)).
 | Startup code, vector tables, linker script | [`crates/rx-rt`](crates/rx-rt) | boots from the reset vector and takes interrupts (peripheral, software, nested, register banks) on QEMU and the boards; `critical-section` implementation |
 | RX72M / RX72N HAL (embedded-hal 1.0) | [`crates/rx72-hal`](crates/rx72-hal) | clocks (PLL 240 MHz), GPIO and pin functions, `DelayNs` (CMT2), SCI2 UART (`embedded-io`), SPI (RSPI2), ADC (S12AD: self-diagnosis, internal reference, temperature sensor), PWM (MTU6), I2C (RIIC0 on CN8; SCI6 in simple I2C mode, read from the board's EEPROM), ICU, DMAC, reset causes, IWDT / WDT, the option-setting memory (OFS0 / OFS1); `async`: SCI2, RSPI2 (DMA) and SCI6 interrupt-driven, embassy-time on CMTW; checked on the AP-RX72M-0A (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)) |
 | RX74M / RX74N HAL (embedded-hal 1.0) | [`crates/rx74-hal`](crates/rx74-hal) | clocks (PLL 480 or 600 MHz), GPIO and pin functions, `DelayNs` (CMT2), RSCI12 UART (`embedded-io`), SPI (RSPIA0), ADC (ADC16H), PWM (GPTW8), I2C (RI3C0 in I2C mode; read from the EK-RX74M's EEPROM), ICU, DMAC, reset causes, IWDT / WDT; `async`: RSCI12, RSPIA0 (DMA) and RI3C0 interrupt-driven, embassy-time on CMTW; checked on the EK-RX74N and the EK-RX74M |
-| Peripheral access crates | [`crates/rx72-pac`](crates/rx72-pac), [`crates/rx74-pac`](crates/rx74-pac), [`crates/sfrx-pac`](crates/sfrx-pac) | generated at build time with svd2rust from e² studio's `RX72M.sfrx`, `RX72N.sfrx`, `RX74M.sfrx` or `RX74N.sfrx`, as the chip feature picks (not redistributed); `sfrx-pac` is the shared generator (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)) |
+| Peripheral access crates | [`crates/rx72-pac`](crates/rx72-pac), [`crates/rx74-pac`](crates/rx74-pac), [`crates/sfrx-pac`](crates/sfrx-pac) | generated at build time with svd2rust from e² studio's `RX72M.sfrx`, `RX72N.sfrx`, `RX74M.sfrx` or `RX74N.sfrx`, as the chip feature picks (not redistributed), with one feature per peripheral so that only the enabled ones are compiled; `sfrx-pac` is the shared generator (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)) |
 | QEMU with RXv2 / RXv3 / RXv3e CPU models | [CDEF-inc/qemu](https://github.com/CDEF-inc/qemu/tree/rx/v11.1) `rx/v11.1` | RXv2 / RXv3 / RXv3e instructions, DFPU, Protect Zone (CPU side); instruction tests checked against the RX72M and the RX74N |
 | Build and test scripts, tests | [`scripts`](scripts), [`test`](test) | QEMU and the boards |
 
@@ -174,6 +174,16 @@ the fork commits it is built from (rust, llvm-project and qemu from
 branches move. It never moves an existing tag. It prints the "Sources" table
 for the release notes, which links each fork by that tag.
 
+Then [`scripts/dtrack-upload.sh`](scripts/dtrack-upload.sh)
+`toolchain-YYYY-MM-DD` registers the release's CycloneDX SBOMs in
+Dependency-Track (`DTRACK_URL`, default https://sbom-tracer.cdef-inc.com),
+as the version `toolchain-YYYY-MM-DD` of the projects
+`rx-toolchain-x86_64-linux` and `rx-toolchain-x86_64-windows`. It needs an
+API key in `DEPENDENCYTRACK_APIKEY` (BOM_UPLOAD, PROJECT_CREATION_UPLOAD,
+VIEW_PORTFOLIO), and checks that each project has the SBOM's components.
+The "SBOM upload" workflow runs it when a release is published (or by hand),
+with the Actions secret `DEPENDENCYTRACK_APIKEY`.
+
 The tests use `../qemu/build/qemu-system-rx` (CDEF-inc/qemu, built as in
 [`docs/NOTES-qemu.md`](docs/NOTES-qemu.md)) when it exists, else
 `qemu-system-rx` from `PATH`.
@@ -285,7 +295,7 @@ bridge that hides the server's quirks (non-stop mode only, its launch
 sequence, big-endian `p`) from LLDB:
 
 ```sh
-lldb ELF -o 'process connect --plugin gdb-remote listen://127.0.0.1:61235'  # in WSL
+lldb ELF -o 'process connect --plugin gdb-remote listen://127.0.0.1:41235'  # in WSL
 scripts/hw-lldb.sh ELF                                                     # in Git Bash
 ```
 
@@ -361,7 +371,10 @@ instead. For a board, the examples
 add a HAL (`rx72-hal` or `rx74-hal`, which re-exports its PAC as `pac`)
 with the chip as a feature (`rx72m` / `rx72n`, `rx74m` / `rx74n`)
 and build for `target-cpu=rxv3` or `rxv3e`; the PACs need e² studio's
-`.sfrx` files (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)). The target and
+`.sfrx` files (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)). The HAL
+enables the PAC features of the peripherals it drives; to use another
+peripheral through `pac`, add the PAC as a dependency with that
+peripheral's feature, such as `rx74-pac = { path = "...", features = ["gptw0"] }`. The target and
 its ABI are described in
 [`src/doc/rustc/src/platform-support/rx-none-elf.md`](https://github.com/CDEF-inc/rust/blob/rx-1.100/src/doc/rustc/src/platform-support/rx-none-elf.md).
 
@@ -418,6 +431,12 @@ the prebuilt toolchain archives:
   at the commit in `VERSIONS`. The libraries it needs (glib, pixman, ... on
   Linux; MinGW's DLLs on Windows) keep their own licenses, which the SBOMs
   list.
+
+Each archive's `THIRD_PARTY_LICENSES` lists every component (the packages of
+its SBOM: the forks, cargo, libxml2, the shared libraries and the crates
+compiled into rustc and the host std) and gives the copyright notices and
+license texts of each. [THIRD_PARTY.md](THIRD_PARTY.md) says what the
+third-party components are and where their texts come from.
 
 Unless you explicitly state otherwise, any contribution intentionally
 submitted for inclusion in the work by you, as defined in the Apache-2.0

@@ -22,6 +22,8 @@
 #              LLVM tools, LLDB)
 #   COPYING.QEMU  QEMU's (GPL-2.0), from CDEF-inc/qemu at the commit in
 #              VERSIONS
+#   THIRD_PARTY_LICENSES  every component (the SBOM's packages) with its
+#              copyright notices and license texts (scripts/licenses.py)
 #   SBOM.spdx.json, SBOM.cdx.json  the software bill of materials, as SPDX
 #              2.3 and as CycloneDX 1.6 (scripts/sbom.py), also written next
 #              to the zip as build/dist/NAME.spdx.json and NAME.cdx.json
@@ -129,6 +131,14 @@ python3 -c '' 2> /dev/null || py=python
   --qemu-version "$("$d/bin/qemu-system-rx" --version | head -1 | tr -d '\r')" \
   --rustc-version "$("$d/bin/rustc" -V)" --cargo-version "$("$d/bin/cargo" -V)" \
   ${lldb_xml:+--libxml2 "$lldb_xml"} --libs "$(cygpath -m "$tmp/libs.txt")" --libs-kind msys2
+# The list of the components with their copyright notices and license
+# texts; it also puts the crates' licenses into the SBOMs. The MSYS2
+# packages' license files are those the CI's qemu build copied
+# (windows.yml).
+"$py" "$(cygpath -m "$root/scripts/licenses.py")" --sbom "$(cygpath -m "$d/SBOM.spdx.json")" \
+  --cyclonedx "$(cygpath -m "$d/SBOM.cdx.json")" --out "$(cygpath -m "$d/THIRD_PARTY_LICENSES")" \
+  --root "$(cygpath -m "$root")" --msys2-licenses "$(cygpath -m "$root/build/qemu-windows-licenses")" \
+  --cache "$(cygpath -m "$root/build/dist/license-cache")"
 
 out=$root/build/dist/$name.zip
 rm -f "$out"

@@ -5,15 +5,17 @@ edition = "2024"
 publish = false
 
 [dependencies]
+rx72-pac = { path = "../../../crates/rx72-pac", optional = true }
+rx74-pac = { path = "../../../crates/rx74-pac", optional = true }
 rx-rt = { path = "../../../crates/rx-rt", features = ["critical-section"] }
 hw-board = { path = "../hw-board" }
 embedded-hal = "1.0"
 
 [features]
 # The board: exactly one of these (hw-board).
-ap-rx72m = ["hw-board/ap-rx72m"]
-ek-rx74n = ["hw-board/ek-rx74n"]
-ek-rx74m = ["hw-board/ek-rx74m"]
+ap-rx72m = ["hw-board/ap-rx72m", "rx72-pac/cmt", "rx72-pac/cmt0"]
+ek-rx74n = ["hw-board/ek-rx74n", "rx74-pac/cmt", "rx74-pac/cmt0", "rx74-pac/mstpreg"]
+ek-rx74m = ["hw-board/ek-rx74m", "rx74-pac/cmt", "rx74-pac/cmt0", "rx74-pac/mstpreg"]
 
 [[bin]]
 name = "hw-spi"

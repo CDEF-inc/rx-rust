@@ -7,4 +7,4 @@
 # bridge then loads the rebuilt ELF while LLDB connects, which takes longer
 # than LLDB's default packet timeout.
 settings set plugin.process.gdb-remote.packet-timeout 30
-command alias hw-connect process connect --plugin gdb-remote listen://127.0.0.1:61235
+command alias hw-connect process connect --plugin gdb-remote listen://127.0.0.1:41235

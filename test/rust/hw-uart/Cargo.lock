@@ -71,6 +71,7 @@ dependencies = [
  "embedded-io",
  "hw-board",
  "rx-rt",
+ "rx72-pac",
 ]
 
 [[package]]

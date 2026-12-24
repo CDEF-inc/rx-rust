@@ -53,11 +53,23 @@ build.rs が次を行う。
    （CAN0/MB0 など）のレジスタはトップレベルに入れる（名前に MB0_ などが付いている）。同じアドレスのレジスタ
    （CAN の MCTLn_TX / MCTLn_RX）は alternateRegister にする。
 3. svd2rust 0.37（ライブラリ、`Target::None`）で `OUT_DIR/pac.rs` を生成し、lib.rs が `include!` する。
+   `feature_peripheral` で、ペリフェラルごとに型・レジスタブロック・`Peripherals` のフィールドを、その名前の
+   snake case の feature（`sci2`、`s12ad1`）の `#[cfg]` で囲む。
+
    svd2rust はトークン列を 1 行に出すので、`split_lines` が `{` `;` `}` と属性の区切りで行を分けて
    字下げする（トークンはそのまま）。1 行のままだと行番号情報がすべて pac.rs の 1 行目を指し、
    LLDB でアクセサにステップインすると PAC 全体（数十 MB）の 1 行を表示していた。prettyplease は
    syn で全体をパースするので、build script（opt-level 0）では RX74 で約 20 秒・2.8 GB かかる。
    こちらは約 1 秒。
+
+ペリフェラルごとの feature: rustc は有効にしたペリフェラルだけをコンパイルする。PAC の Cargo.toml には
+両チップのペリフェラルの feature と、全部を有効にする `all-peripherals` を並べてある。cargo は宣言していない
+feature を有効にできないので、生成したコードに Cargo.toml にない（または `all-peripherals` にない）
+ペリフェラルがあると、sfrx-pac はその一覧を出してビルドを止める。HAL は自分が使うペリフェラルを、
+テスト（test/rust/hw-*）はそれに加えて自分で触るもの（CMT0、ICU、MSTPREG など）を、ボードの feature から
+有効にする。blinky（release、WSL）のクリーンビルドで、rx74-pac のコンパイルは 659 秒から 6.8 秒（全体で
+726 秒から 26 秒、EK-RX74M）、rx72-pac は 48 秒から 1.7 秒（全体で 66 秒から 13 秒、AP-RX72M）になった。
+生成（build.rs）は変わらず RX74 で約 8 秒、RX72 で約 2 秒。
 
 ベースを切り下げるのは、svd2rust のレジスタブロックが `#[repr(C)]` の構造体だから。ベースが 4 の倍数でないと、
 レジスタのオフセットがそのサイズの倍数にならず、整列の詰め物でそのレジスタ以降が後ろにずれる。
@@ -149,11 +161,18 @@ SPLP2 / SPLP のループバック、4 モードの 1 MHz と 30 MHz、アイド
     GTCCRB のマッチで Low、表 24.4）で、周期の初めから GTCCRB カウント High。デューティ 0 と最大は
     GTUDDTYC.OBDTY（10b / 11b）で出す（RX72M の MTU のような TGR の工夫は要らない）。新しいデューティは GTCCRB の
     バッファの GTCCRE に書き（GTBER.CCRB = 01b）、周期の終わりに移るので半端なパルスは出ない。
+  - 2 チャネル目: `Pwm::gptw14(p.gptw14, pins.p807, hz, &clocks)`。GPTW14 を同じ設定にし、P807 = GTIOC14B
+    （PSEL 03h、表 22.18）から出す。P807 はユーザー LED の LED2。チャネルごとにレジスタが別なので、GPTW8 と同時に
+    別の周波数で動かせる（共通なのは GTCLKCR とモジュールストップだけで、先に作った方が設定する）。`Pwm` は
+    チャネルと端子を型引数に持ち（既定は GPTW8 / PF05）、`free` はそのチャネルと端子を返す。ライントレースの
+    左右のモーターに使う（QEMU の ek-rx74m では箱庭の PDU に各端子の High の割合を渡す）。
 
 確認: test/rust/hw-pwm の rx74.rs（rt グループ、22 チェック、release / dev とも通る。2026-11-08）。PLL1 480 MHz（PCLKD
 120 MHz）で、内容は RX72M の hw-pwm と同じ（PF05 を PIDR で読み、CMT0 の時間で重みを付けて測る）。1 kHz の 25 / 50 /
 75 % は 25.0 / 50.0 / 75.0 %（release）、24.9 / 49.9 / 74.9 %（dev）、100 ms に立ち上がり 100 回。100 kHz の 50 % は
 50.0 % / 48.7 %、10 ms に 1000 回。初めの 1 回ですべて通った。
+GPTW14 を足して 27 チェック（2026-12-22、QEMU の ek-rx74m で release / dev とも通る。実機は未確認）: P807 の 2 kHz、
+60 % が 60.0 %、100 ms に立ち上がり 200 回。その間 GPTW8 の 1 kHz、25 % は 25.0 % のまま。
 
 - `adc`: `Adc::adc16h(p.adc_b, &clocks)`。16 ビット A/D 変換器 ADC16H（PAC では ADC_B、MSTPCRD.MSTPD21）の
   ユニット 0 を SAR モードで 1 回ずつ変換する。RX72M の S12AD とは別物（ハードウェアマニュアル 60 章、14000 行）:
