@@ -71,6 +71,8 @@ dependencies = [
  "embedded-hal",
  "hw-board",
  "rx-rt",
+ "rx72-pac",
+ "rx74-pac",
 ]
 
 [[package]]

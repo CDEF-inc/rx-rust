@@ -53,6 +53,17 @@ build.rs が次を行う。
    （CAN0/MB0 など）のレジスタはトップレベルに入れる（名前に MB0_ などが付いている）。同じアドレスのレジスタ
    （CAN の MCTLn_TX / MCTLn_RX）は alternateRegister にする。
 3. svd2rust 0.37（ライブラリ、`Target::None`）で `OUT_DIR/pac.rs` を生成し、lib.rs が `include!` する。
+   `feature_peripheral` で、ペリフェラルごとに型・レジスタブロック・`Peripherals` のフィールドを、その名前の
+   snake case の feature（`sci2`、`s12ad1`）の `#[cfg]` で囲む。
+
+ペリフェラルごとの feature: rustc は有効にしたペリフェラルだけをコンパイルする。PAC の Cargo.toml には
+両チップのペリフェラルの feature と、全部を有効にする `all-peripherals` を並べてある。cargo は宣言していない
+feature を有効にできないので、生成したコードに Cargo.toml にない（または `all-peripherals` にない）
+ペリフェラルがあると、sfrx-pac はその一覧を出してビルドを止める。HAL は自分が使うペリフェラルを、
+テスト（test/rust/hw-*）はそれに加えて自分で触るもの（CMT0、ICU、MSTPREG など）を、ボードの feature から
+有効にする。blinky（release、WSL）のクリーンビルドで、rx74-pac のコンパイルは 659 秒から 6.8 秒（全体で
+726 秒から 26 秒、EK-RX74M）、rx72-pac は 48 秒から 1.7 秒（全体で 66 秒から 13 秒、AP-RX72M）になった。
+生成（build.rs）は変わらず RX74 で約 8 秒、RX72 で約 2 秒。
 
 ベースを切り下げるのは、svd2rust のレジスタブロックが `#[repr(C)]` の構造体だから。ベースが 4 の倍数でないと、
 レジスタのオフセットがそのサイズの倍数にならず、整列の詰め物でそのレジスタ以降が後ろにずれる。

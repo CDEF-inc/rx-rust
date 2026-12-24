@@ -31,7 +31,7 @@ async tasks (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)).
 | Startup code, vector tables, linker script | [`crates/rx-rt`](crates/rx-rt) | boots from the reset vector and takes interrupts (peripheral, software, nested, register banks) on QEMU and the boards; `critical-section` implementation |
 | RX72M / RX72N HAL (embedded-hal 1.0) | [`crates/rx72-hal`](crates/rx72-hal) | clocks (PLL 240 MHz), GPIO and pin functions, `DelayNs` (CMT2), SCI2 UART (`embedded-io`), SPI (RSPI2), ADC (S12AD: self-diagnosis, internal reference, temperature sensor), PWM (MTU6), I2C (RIIC0 on CN8; SCI6 in simple I2C mode, read from the board's EEPROM), ICU, DMAC, reset causes, IWDT / WDT, the option-setting memory (OFS0 / OFS1); `async`: SCI2, RSPI2 (DMA) and SCI6 interrupt-driven, embassy-time on CMTW; checked on the AP-RX72M-0A (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)) |
 | RX74M / RX74N HAL (embedded-hal 1.0) | [`crates/rx74-hal`](crates/rx74-hal) | clocks (PLL 480 or 600 MHz), GPIO and pin functions, `DelayNs` (CMT2), RSCI12 UART (`embedded-io`), SPI (RSPIA0), ADC (ADC16H), PWM (GPTW8), I2C (RI3C0 in I2C mode; read from the EK-RX74M's EEPROM), ICU, DMAC, reset causes, IWDT / WDT; `async`: RSCI12, RSPIA0 (DMA) and RI3C0 interrupt-driven, embassy-time on CMTW; checked on the EK-RX74N and the EK-RX74M |
-| Peripheral access crates | [`crates/rx72-pac`](crates/rx72-pac), [`crates/rx74-pac`](crates/rx74-pac), [`crates/sfrx-pac`](crates/sfrx-pac) | generated at build time with svd2rust from e² studio's `RX72M.sfrx`, `RX72N.sfrx`, `RX74M.sfrx` or `RX74N.sfrx`, as the chip feature picks (not redistributed); `sfrx-pac` is the shared generator (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)) |
+| Peripheral access crates | [`crates/rx72-pac`](crates/rx72-pac), [`crates/rx74-pac`](crates/rx74-pac), [`crates/sfrx-pac`](crates/sfrx-pac) | generated at build time with svd2rust from e² studio's `RX72M.sfrx`, `RX72N.sfrx`, `RX74M.sfrx` or `RX74N.sfrx`, as the chip feature picks (not redistributed), with one feature per peripheral so that only the enabled ones are compiled; `sfrx-pac` is the shared generator (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)) |
 | QEMU with RXv2 / RXv3 / RXv3e CPU models | [CDEF-inc/qemu](https://github.com/CDEF-inc/qemu/tree/rx/v11.1) `rx/v11.1` | RXv2 / RXv3 / RXv3e instructions, DFPU, Protect Zone (CPU side); instruction tests checked against the RX72M and the RX74N |
 | Build and test scripts, tests | [`scripts`](scripts), [`test`](test) | QEMU and the boards |
 
@@ -371,7 +371,10 @@ instead. For a board, the examples
 add a HAL (`rx72-hal` or `rx74-hal`, which re-exports its PAC as `pac`)
 with the chip as a feature (`rx72m` / `rx72n`, `rx74m` / `rx74n`)
 and build for `target-cpu=rxv3` or `rxv3e`; the PACs need e² studio's
-`.sfrx` files (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)). The target and
+`.sfrx` files (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)). The HAL
+enables the PAC features of the peripherals it drives; to use another
+peripheral through `pac`, add the PAC as a dependency with that
+peripheral's feature, such as `rx74-pac = { path = "...", features = ["gptw0"] }`. The target and
 its ABI are described in
 [`src/doc/rustc/src/platform-support/rx-none-elf.md`](https://github.com/CDEF-inc/rust/blob/rx-1.100/src/doc/rustc/src/platform-support/rx-none-elf.md).
 
