@@ -10,9 +10,9 @@
 #   scripts/hw-lldb.sh ELF                           # in Git Bash on Windows
 #
 # (hw.lldb defines hw-connect: `process connect --plugin gdb-remote
-# listen://127.0.0.1:61235`.) LLDB then stops at the CPU's first
+# listen://127.0.0.1:41235`.) LLDB then stops at the CPU's first
 # instruction. With --listen the bridge listens on localhost instead, for an
-# LLDB on Windows (`gdb-remote 61235`).
+# LLDB on Windows (`gdb-remote 41235`).
 #
 # The bridge and the server stay up across LLDB sessions (#86): after
 # `kill` (or when LLDB quits), `hw-connect` in LLDB starts the next session:
@@ -25,7 +25,7 @@
 #
 # The board needs JSW3 = SGL and JSW2 = SCI (AP-RX72M-0A); e2 studio must
 # not be connected to it. Environment: HW_BOARD, E2_DEBUGCOMP, E2_PYTHON and
-# HW_PORT (scripts/hw/e2-server.sh), LLDB_PORT the port for LLDB (61235).
+# HW_PORT (scripts/hw/e2-server.sh), LLDB_PORT the port for LLDB (41235).
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 mode=connect:
@@ -46,4 +46,4 @@ trap stop_server EXIT
 # one running) and ends. The bridge also ends when the server goes away
 # while it waits for LLDB (hw-lldb-check.sh stops a stuck one that way).
 "$py" "$(cygpath -w "$root/scripts/hw/lldb-bridge.py")" --sessions "$sessions" \
-  "$port" "$mode${LLDB_PORT:-61235}" "$(cygpath -w "$1")"
+  "$port" "$mode${LLDB_PORT:-41235}" "$(cygpath -w "$1")"

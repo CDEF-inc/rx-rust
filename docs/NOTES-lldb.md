@@ -231,7 +231,7 @@ lit テストを実行する。
 ## 実機（e2-server-gdb）
 
 ```sh
-# WSL（hw.lldb は hw-connect = process connect --plugin gdb-remote listen://127.0.0.1:61235 を定める）
+# WSL（hw.lldb は hw-connect = process connect --plugin gdb-remote listen://127.0.0.1:41235 を定める）
 lldb ELF -s scripts/hw/hw.lldb -o hw-connect
 # Windows の Git Bash（順序はどちらが先でもよい）
 scripts/hw-lldb.sh ELF
@@ -259,7 +259,7 @@ scripts/hw-lldb.sh ELF
 WSL（NAT モード）からは Windows の localhost に届かないが、Windows からは WSL の localhost に届く。
 そこで、LLDB が待ち受け、ブリッジが接続しに行く（2 分間再試行する）。
 この環境では WSL の interop（WSL から Windows の exe を起動する機能）が無効なので、WSL 側から
-サーバーを起動することもできない。Windows の LLDB なら `hw-lldb.sh --listen ELF` と `gdb-remote 61235`。
+サーバーを起動することもできない。Windows の LLDB なら `hw-lldb.sh --listen ELF` と `gdb-remote 41235`。
 
 実機用の lldb-demo は `scripts/hw-build.sh lldb` がビルドする（`build/hw/lldb/lldb-demo.elf`、
 `HW_BOARD=rx74n|rx74m` なら `build/hw-rx74n/lldb/`）。コードフラッシュ（RX74N / RX74M は MRAM）に置き、
