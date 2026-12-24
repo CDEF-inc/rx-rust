@@ -56,6 +56,12 @@ build.rs が次を行う。
    `feature_peripheral` で、ペリフェラルごとに型・レジスタブロック・`Peripherals` のフィールドを、その名前の
    snake case の feature（`sci2`、`s12ad1`）の `#[cfg]` で囲む。
 
+   svd2rust はトークン列を 1 行に出すので、`split_lines` が `{` `;` `}` と属性の区切りで行を分けて
+   字下げする（トークンはそのまま）。1 行のままだと行番号情報がすべて pac.rs の 1 行目を指し、
+   LLDB でアクセサにステップインすると PAC 全体（数十 MB）の 1 行を表示していた。prettyplease は
+   syn で全体をパースするので、build script（opt-level 0）では RX74 で約 20 秒・2.8 GB かかる。
+   こちらは約 1 秒。
+
 ペリフェラルごとの feature: rustc は有効にしたペリフェラルだけをコンパイルする。PAC の Cargo.toml には
 両チップのペリフェラルの feature と、全部を有効にする `all-peripherals` を並べてある。cargo は宣言していない
 feature を有効にできないので、生成したコードに Cargo.toml にない（または `all-peripherals` にない）
