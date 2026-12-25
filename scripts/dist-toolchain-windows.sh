@@ -11,8 +11,10 @@
 #              rx-elf-* (copies: a zip has no links), qemu-system-rx and the
 #              MinGW DLLs it needs, lldb, rustc_driver and liblldb
 #   lib/       rustlib/x86_64-pc-windows-msvc (the host std, for build scripts
-#              and proc macros; bin/rust-lld), rustlib/rx-none-elf (core,
-#              alloc and compiler_builtins, built for rxv1),
+#              and proc macros; bin/rust-lld), rustlib/rxv1-none-elf,
+#              rxv2f-none-elf, rxv3f-none-elf, rxv3fd-none-elf (core, alloc
+#              and compiler_builtins, built for each target) and the
+#              deprecated rx-none-elf (built for rxv1),
 #              rustlib/src/rust/library (core
 #              etc. for -Zbuild-std)
 #   VERSIONS   the commits it was built from
@@ -55,10 +57,13 @@ d=$tmp/$name
 mkdir -p "$d/bin" "$d/lib/rustlib/src/rust"
 cp "$s1/bin/rustc.exe" "$s1"/bin/rustc_driver-*.dll "$root/rust/build/$host/stage0/bin/cargo.exe" "$d/bin/"
 cp -r "$s1/lib/rustlib/$host" "$d/lib/rustlib/"
-# rx-none-elf's prebuilt core, alloc and compiler_builtins (RXv1 code), so
-# that programs build on this stable rustc without -Zbuild-std.
-[ -d "$s1/lib/rustlib/rx-none-elf/lib" ] || { echo "no rx-none-elf libraries in the sysroot; run the rustc build again" >&2; exit 2; }
-cp -r "$s1/lib/rustlib/rx-none-elf" "$d/lib/rustlib/"
+# The RX targets' prebuilt core, alloc and compiler_builtins, so that
+# programs build on this stable rustc without -Zbuild-std (rx-none-elf, RXv1
+# code, is deprecated and goes at the 1.102 port).
+for t in rxv1-none-elf rxv2f-none-elf rxv3f-none-elf rxv3fd-none-elf rx-none-elf; do
+  [ -d "$s1/lib/rustlib/$t/lib" ] || { echo "no $t libraries in the sysroot; run the rustc build again" >&2; exit 2; }
+  cp -r "$s1/lib/rustlib/$t" "$d/lib/rustlib/"
+done
 tar -C "$root/rust" -cf - --exclude=.git library | tar -C "$d/lib/rustlib/src/rust" -xf -
 cp "$Q"/* "$d/bin/"
 # The MSYS2 packages of QEMU's DLLs, which the CI's qemu build records

@@ -152,6 +152,7 @@ C=$root/test/codegen
 for cpu in "${cpus[@]}"; do
   export RX_CPU=$cpu
   unset QEMU_CPU
+  . "$S/cpu.sh"   # RUST_TARGET, FLOAT_ALT_FLAGS
   for o in 0 2; do
     run "$cpu codegen i32 -O$o" env OPT=$o bash "$S/run-codegen-test.sh" "$C/i32.ll" "$C/main.c"
     run "$cpu codegen m3 -O$o" env OPT=$o bash "$S/run-codegen-test.sh" "$C/m3.ll" "$C/m3_main.c"
@@ -209,16 +210,18 @@ for cpu in "${cpus[@]}"; do
     run -g "$g" "$cpu rust isr-save $p" env PROFILE=$p bash "$S/run-rust-rom.sh" "$root/test/rust/isr-save"
     run -g "$g" "$cpu rust alloc-smoke $p" env PROFILE=$p bash "$S/run-rust-rom.sh" "$root/test/rust/alloc-smoke"
     run -g "$g" "$cpu rust float-smoke $p" env PROFILE=$p bash "$S/run-rust-rom.sh" "$root/test/rust/float-smoke"
-    run "$cpu rust float-smoke $p flush-denormals" env PROFILE=$p \
-      RUST_EXTRA_FLAGS="-C target-feature=+flush-denormals" \
+    # and in the other float mode (FLOAT_ALT_FLAGS), with core built the
+    # same way
+    run "$cpu rust float-smoke $p alt-float" env PROFILE=$p BUILD_STD=1 \
+      RUST_EXTRA_FLAGS="$FLOAT_ALT_FLAGS" \
       bash "$S/run-rust-rom.sh" "$root/test/rust/float-smoke"
     run -g "$g" "$cpu rust isr-cfi $p" "$S/check-isr-cfi.py" \
-      "$root/build/rust-rom/$cpu/rx-none-elf/$([ $p = dev ] && echo debug || echo $p)/isr-save"
+      "$root/build/rust-rom/$cpu/$RUST_TARGET/$([ $p = dev ] && echo debug || echo $p)/isr-save"
     # register bank interrupt entries (save / rstr, RXv3)
     if [ "$cpu" = rxv3 ] || [ "$cpu" = rxv3e ]; then
       run -g "$g" "$cpu rust isr-bank $p" env PROFILE=$p bash "$S/run-rust-rom.sh" "$root/test/rust/isr-bank"
       run -g "$g" "$cpu rust isr-bank-cfi $p" "$S/check-isr-cfi.py" \
-        "$root/build/rust-rom/$cpu/rx-none-elf/$([ $p = dev ] && echo debug || echo $p)/isr-bank"
+        "$root/build/rust-rom/$cpu/$RUST_TARGET/$([ $p = dev ] && echo debug || echo $p)/isr-bank"
     fi
     run -g "$g" "$cpu rust hw-irq $p" env PROFILE=$p RX_MEMORY_X="$root/test/rust/qemu-demo/memory.x" \
       bash "$S/run-rust-rom.sh" "$root/test/rust/hw-irq"
@@ -231,6 +234,7 @@ GLD=$root/gnu/install/bin/rx-elf-ld
 for cpu in rx62n rxv3; do
   export RX_CPU=$cpu
   unset QEMU_CPU
+  . "$S/cpu.sh"
   for t in "i32 main" "m3 m3_main" "struct struct_main" "demote demote_main" \
            "atomic atomic_main" "mem mem_main" "mulh mulh_main" "frame frame_main" \
            "fp fp_main" "va va_main" "jt jt_main"; do
@@ -259,6 +263,7 @@ RELAX="-C target-feature=+relax"
 for cpu in rx62n rxv3; do
   export RX_CPU=$cpu
   unset QEMU_CPU
+  . "$S/cpu.sh"
   for t in "i32 main" "m3 m3_main" "struct struct_main" "demote demote_main" \
            "atomic atomic_main" "mem mem_main" "mulh mulh_main" "frame frame_main" \
            "fp fp_main" "va va_main" "jt jt_main"; do
@@ -278,17 +283,31 @@ for cpu in rx62n rxv3; do
       bash "$S/run-rust-rom.sh" "$root/test/rust/$c"
   done
   run -g "$g" "$cpu relax rust isr-cfi" "$S/check-isr-cfi.py" \
-    "$root/build/rust-rom/$cpu-$(echo "$RELAX" | md5sum | cut -c1-8)/rx-none-elf/release/isr-save"
+    "$root/build/rust-rom/$cpu-$(echo "$RELAX" | md5sum | cut -c1-8)/$RUST_TARGET/release/isr-save"
   if [ "$cpu" = rxv3 ]; then
     run -g "$g" "$cpu relax rust isr-bank" env PROFILE=release RUST_EXTRA_FLAGS="$RELAX" \
       bash "$S/run-rust-rom.sh" "$root/test/rust/isr-bank"
     run -g "$g" "$cpu relax rust isr-bank-cfi" "$S/check-isr-cfi.py" \
-      "$root/build/rust-rom/$cpu-$(echo "$RELAX" | md5sum | cut -c1-8)/rx-none-elf/release/isr-bank"
+      "$root/build/rust-rom/$cpu-$(echo "$RELAX" | md5sum | cut -c1-8)/$RUST_TARGET/release/isr-bank"
   fi
   run -g "$g" "$cpu relax rust hw-irq" env PROFILE=release RUST_EXTRA_FLAGS="$RELAX" \
     RX_MEMORY_X="$root/test/rust/qemu-demo/memory.x" bash "$S/run-rust-rom.sh" "$root/test/rust/hw-irq"
 done
 unset RX_CPU
+# rxv3f-none-elf (RXv3 without the DFPU: RX66T, RX660) has no QEMU model of
+# its own: run it on -cpu rxv3, and check that it has no DFPU instruction.
+for p in release dev; do
+  run "rxv3f rust float-smoke $p" env RX_CPU=rxv3 RX_TARGET=rxv3f-none-elf PROFILE=$p \
+    bash "$S/run-rust-rom.sh" "$root/test/rust/float-smoke"
+  run "rxv3f rust qemu-demo $p" env RX_CPU=rxv3 RX_TARGET=rxv3f-none-elf PROFILE=$p \
+    bash "$S/run-rust-rom.sh"
+done
+run "rxv3f no DFPU" bash "$S/check-no-dfpu.sh" \
+  "$root/build/rust-rom/rxv3/rxv3f-none-elf/release/float-smoke"
+# The deprecated rx-none-elf (removed at the 1.102 port): qemu-demo on its
+# prebuilt core, RXv1 code as the target's own default CPU is rxv3.
+run "rx-none-elf qemu-demo (deprecated)" env RX_CPU=rx62n RX_TARGET=rx-none-elf NO_BOOTSTRAP=1 \
+  RUST_EXTRA_FLAGS="-C target-cpu=rxv1" bash "$S/run-rust-rom.sh"
 [ -x "$root/build/lldb/bin/lldb" ] &&
   run "check-lldb relax" env RUST_EXTRA_FLAGS="$RELAX" bash "$S/check-lldb.sh"
 

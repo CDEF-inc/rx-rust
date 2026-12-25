@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds library/coretests, the tests of `core`, for rx-none-elf
+# Builds library/coretests, the tests of `core`, for the RX target of RX_CPU
 # (test/rust/coretests: stage1 rustc, stage0 cargo, -Zbuild-std=core,alloc)
 # and runs them on QEMU (gdbsim-r5f562n8, loaded into the SDRAM). The test
 # output on SCI0 is in libtest's format; it is printed with -v, and kept in
@@ -11,8 +11,9 @@
 # The failing tests are compared with test/rust/coretests/expected-failures
 # (lines "CPU TEST  # why", CPU `*` for every core): the exit status is 0
 # iff the tests finished and exactly those failed. PROFILE=release|dev
-# (default release). RX_CPU picks the CPU model (see cpu.sh; default RXv1
-# code on QEMU's rx62n). RUN_TIMEOUT is the limit in seconds (default 900).
+# (default release). RX_CPU picks the CPU model and the target (see cpu.sh;
+# default rxv1-none-elf on QEMU's rx62n). On the f targets core is built
+# with -flush-denormals: its tests expect IEEE denormals. RUN_TIMEOUT is the limit in seconds (default 900).
 # PART=+MOD,... or -MOD,... runs only those test modules, or all but those
 # (coretests-part.sh; the board runs PART=+num and PART=-num). QEMU and
 # QEMU_FLAGS as in qemu-run.sh.
@@ -44,9 +45,13 @@ fi
 export RUSTC=$root/rust/build/$host/stage1/bin/rustc
 export RUSTC_BOOTSTRAP=1
 export PATH=$G:$PATH
-if [ -n "${RUST_CPU_FLAGS:-}" ]; then
-  # RUSTFLAGS replaces the crate's rustflags, so give the linker script too.
-  export RUSTFLAGS="-C link-arg=-Tcoretests.x $RUST_CPU_FLAGS"
+if [ -n "${RX_CPU:-}" ]; then
+  # The crate's rustflags are for its own target, so give the linker script
+  # too.
+  flags=${RUST_CPU_FLAGS:-}
+  [ "$RUST_TARGET" = rxv1-none-elf ] || flags="$flags -C target-feature=-flush-denormals"
+  export RUSTFLAGS="-C link-arg=-Tcoretests.x $flags"
+  export CARGO_BUILD_TARGET=$RUST_TARGET
 fi
 mkdir -p "$target_dir"
 # coretests has many warnings for this target; they go to the build log.

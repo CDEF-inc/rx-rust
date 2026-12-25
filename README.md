@@ -1,7 +1,8 @@
 # rx-rust
 
 A Rust toolchain for Renesas RX microcontrollers: an LLVM backend for RX and
-an `rx-none-elf` target for rustc, compatible with the GCC (`rx-elf`) ABI.
+RX targets for rustc (`rxv1-none-elf`, `rxv2f-none-elf`, `rxv3f-none-elf`,
+`rxv3fd-none-elf`), compatible with the GCC (`rx-elf`) ABI.
 
 Status: experimental. Rust programs (`core`, `alloc`, `-Zbuild-std`) build,
 link with lld (the default) or GNU ld and run on QEMU (RXv1, RXv2, RXv3 and
@@ -24,10 +25,10 @@ async tasks (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)).
 | Component | Where | State |
 |---|---|---|
 | LLVM RX backend (MC layer, CodeGen) | [CDEF-inc/llvm-project](https://github.com/CDEF-inc/llvm-project/tree/rx/23.1) `rx/23.1` | RXv1 / RXv2 / RXv3 / RXv3e instructions, FPU, DSP, DFPU; object files match GNU as (and Renesas CC-RX where GNU as is wrong) |
-| lld RX target | same, `lld/ELF/Arch/RX.cpp` | links like GNU ld (same relocations, e_flags and layout); `rx-none-elf`'s default linker (`rust-lld`), GNU ld with `-C linker=rx-elf-ld` (see [`docs/NOTES-lld.md`](docs/NOTES-lld.md)) |
+| lld RX target | same, `lld/ELF/Arch/RX.cpp` | links like GNU ld (same relocations, e_flags and layout); the RX targets' default linker (`rust-lld`), GNU ld with `-C linker=rx-elf-ld` (see [`docs/NOTES-lld.md`](docs/NOTES-lld.md)) |
 | clang for RX | same, `clang/lib/{Basic,CodeGen}/Targets/RX.cpp`, `clang/lib/Driver/ToolChains/RX.cpp` | compiles C for `--target=rx-none-elf` with GCC's (GNURX's) ABI, types and macros; links with ld.lld or GNU ld against an rx-elf GCC's libgcc and newlib; its objects call GCC's both ways on QEMU; llvm-test-suite's SingleSource passes 387 of 411 on QEMU with GNURX's newlib (`scripts/run-test-suite.sh`; no C++ exceptions yet; see [`docs/NOTES-clang.md`](docs/NOTES-clang.md)) |
 | LLDB RX support | same, `lldb/source/Plugins/ABI/RX` (and a clang `RXTargetInfo` for its type system) | breakpoints, backtraces (from the compiler's CFI), variables, stepping on QEMU's gdbstub and, through a bridge to e2-server-gdb, on the RX72M; see [`docs/NOTES-lldb.md`](docs/NOTES-lldb.md) |
-| rustc `rx-none-elf` target, callconv, `asm!` | [CDEF-inc/rust](https://github.com/CDEF-inc/rust/tree/rx-1.101) `rx-1.101` (Rust 1.101.0) | `core` and `alloc` build; tier 3 |
+| rustc RX targets (`rxv1`/`rxv2f`/`rxv3f`/`rxv3fd-none-elf`), callconv, `asm!` | [CDEF-inc/rust](https://github.com/CDEF-inc/rust/tree/rx-1.101) `rx-1.101` (Rust 1.101.0) | `core` and `alloc` build; tier 3 |
 | Startup code, vector tables, linker script | [`crates/rx-rt`](crates/rx-rt) | boots from the reset vector and takes interrupts (peripheral, software, nested, register banks) on QEMU and the boards; `critical-section` implementation |
 | RX72M / RX72N HAL (embedded-hal 1.0) | [`crates/rx72-hal`](crates/rx72-hal) | clocks (PLL 240 MHz), GPIO and pin functions, `DelayNs` (CMT2), SCI2 UART (`embedded-io`), SPI (RSPI2), ADC (S12AD: self-diagnosis, internal reference, temperature sensor), PWM (MTU6), I2C (RIIC0 on CN8; SCI6 in simple I2C mode, read from the board's EEPROM), ICU, DMAC, reset causes, IWDT / WDT, the option-setting memory (OFS0 / OFS1); `async`: SCI2, RSPI2 (DMA) and SCI6 interrupt-driven, embassy-time on CMTW; checked on the AP-RX72M-0A (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)) |
 | RX74M / RX74N HAL (embedded-hal 1.0) | [`crates/rx74-hal`](crates/rx74-hal) | clocks (PLL 480 or 600 MHz), GPIO and pin functions, `DelayNs` (CMT2), RSCI12 UART (`embedded-io`), SPI (RSPIA0), ADC (ADC16H), PWM (GPTW8), I2C (RI3C0 in I2C mode; read from the EK-RX74M's EEPROM), ICU, DMAC, reset causes, IWDT / WDT; `async`: RSCI12, RSPIA0 (DMA) and RI3C0 interrupt-driven, embassy-time on CMTW; checked on the EK-RX74N and the EK-RX74M |
@@ -121,8 +122,8 @@ scripts/build-lldb.sh     # optional: clang + LLDB in build/lldb
 
 For machines that do not build it (CI), `scripts/dist-toolchain.sh` packs
 the built toolchain into `build/dist/rx-toolchain-x86_64-linux.tar.xz`:
-the stage1 rustc with rx-none-elf's prebuilt `core`, `alloc` and
-`compiler_builtins` (built for `rxv1`, so they run on every RX core) and the
+the stage1 rustc with the prebuilt `core`, `alloc` and `compiler_builtins`
+of each RX target (and of the deprecated `rx-none-elf`, built for `rxv1`) and the
 library sources for `-Zbuild-std`, cargo, lld
 (rustc's `rust-lld`, and `ld.lld`), the LLVM binary tools (`llvm-objcopy`,
 `llvm-objdump`, `llvm-nm`, `llvm-size`, `llvm-readelf`, ...; also under the
@@ -362,15 +363,23 @@ See [`test/rust/qemu-demo`](test/rust/qemu-demo): a `#![no_main]` binary that
 depends on `rx-rt`, provides `memory.x`, and builds with
 `-C link-arg=-Tlink.x`. On the dist toolchain (the release archives or
 rustup) it builds with plain `cargo build`, no `RUSTC_BOOTSTRAP`: the
-sysroot has rx-none-elf's `core`, `alloc` and `compiler_builtins`
-(built for `rxv1`), and `asm!`, c-variadic definitions and the RX target
-features are stable in the fork. Cargo ignores the crate's
-`[unstable] build-std` then; with `RUSTC_BOOTSTRAP=1` (as this repository's
-scripts set) it builds `core` from source for the crate's `target-cpu`
-instead. For a board, the examples
+sysroot has the prebuilt `core`, `alloc` and `compiler_builtins` of each
+RX target, and `asm!`, c-variadic definitions and the RX target features
+are stable in the fork. Pick the target for the device:
+
+| Target | Devices |
+|---|---|
+| `rxv1-none-elf` | RX100; RXv1 parts (RX62N/63N, QEMU's default rx62n); soft-float, IEEE-exact |
+| `rxv2f-none-elf` | RX200, RX23T/24T, RX64M, RX71M, RX72T (QEMU `-cpu rxv2`) |
+| `rxv3f-none-elf` | RX66T, RX660 (RXv3 without the DFPU) |
+| `rxv3fd-none-elf` | RX72M/72N/66N (QEMU `-cpu rxv3`); RX74N/74M with `-C target-cpu=rxv3e` |
+
+`rx-none-elf` is deprecated: it is still in this release (RXv3 code over
+an RXv1 core, soft-float) and goes at the 1.102 port. For a board, the examples
 add a HAL (`rx72-hal` or `rx74-hal`, which re-exports its PAC as `pac`)
 with the chip as a feature (`rx72m` / `rx72n`, `rx74m` / `rx74n`)
-and build for `target-cpu=rxv3` or `rxv3e`; the PACs need e² studio's
+and build for `rxv3fd-none-elf` (with `-C target-cpu=rxv3e` on the RX74N /
+RX74M); the PACs need e² studio's
 `.sfrx` files (see [`docs/NOTES-hal.md`](docs/NOTES-hal.md)). The HAL
 enables the PAC features of the peripherals it drives; to use another
 peripheral through `pac`, add the PAC as a dependency with that
@@ -380,18 +389,22 @@ its ABI are described in
 
 ### Floating point
 
-By default `f32` and `f64` use soft-float routines (compiler-builtins), even
-on cores with an FPU. To use the FPU (rxv2, rxv3) and, for `f64`, the DFPU
-(rxv3, rxv3e), add `+flush-denormals` to the target features:
+The `f` targets (`rxv2f`, `rxv3f`, `rxv3fd-none-elf`) use the FPU for `f32`
+and, on `rxv3fd-none-elf`, the DFPU for `f64`: `flush-denormals` is on by
+default there. `rxv1-none-elf` uses soft-float routines (compiler-builtins),
+which are IEEE-exact, denormals included. Code that needs IEEE-exact
+denormals on an `f` target turns the feature off; `core` is then best
+built the same way (`-Zbuild-std`):
 
 ```toml
 # .cargo/config.toml
-[target.rx-none-elf]
-rustflags = ["-C", "link-arg=-Tlink.x", "-C", "target-cpu=rxv3",
-             "-C", "target-feature=+flush-denormals"]
+[target.rxv3fd-none-elf]
+rustflags = ["-C", "link-arg=-Tlink.x", "-C", "target-feature=-flush-denormals"]
 ```
 
-- **Speed:** arithmetic, compares and `as` conversions then compile to FPU / DFPU instructions, about 28 times faster on an RX72M (`test/rust/float-smoke`'s benchmark).
+With `flush-denormals`:
+
+- **Speed:** arithmetic, compares and `as` conversions compile to FPU / DFPU instructions, about 28 times faster on an RX72M (`test/rust/float-smoke`'s benchmark).
 - **Results:** IEEE for NaNs, infinities, signed zeros and rounding.
 - **What changes:** denormal inputs and results become ±0 (FPSW.DN / DPSW.DDN, which rx-rt sets at reset).
 - **Interrupts:** rx-rt's interrupt entries save FPSW and, with the DFPU, DR0-DR3, DPSW and DCMR.

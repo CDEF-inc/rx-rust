@@ -36,9 +36,8 @@ fi
 crate=$root/test/rust/core-smoke
 target_dir=$root/build/lldb-c
 (cd "$crate" && RUSTC=$root/rust/build/$host/stage1/bin/rustc RUSTC_BOOTSTRAP=1 \
-  RUSTFLAGS="-C target-cpu=rxv1" "$root/rust/build/$host/stage0/bin/cargo" build -q \
-  --profile dev --target rx-none-elf -Zbuild-std=core \
-  -Zbuild-std-features=compiler-builtins-mem --target-dir "$target_dir") || exit 1
+  "$root/rust/build/$host/stage0/bin/cargo" build -q \
+  --profile dev --target rxv1-none-elf --target-dir "$target_dir") || exit 1
 
 tmp=$(mktemp -d)
 trap 'kill $qemu 2>/dev/null; rm -rf "$tmp"' EXIT
@@ -50,7 +49,7 @@ elf=$target_dir/$name.elf
 "$G/rx-elf-gcc" $GCCFLAGS $([ "$debug" = 1 ] && echo -g) -O"$opt" -c "$crate/main.c" \
   -o "$tmp/main.o" || exit 1
 "$root/build/llvm/bin/ld.lld" -T "$root/scripts/rx-qemu.ld" --gc-sections -o "$elf" \
-  "$tmp/start.o" "$tmp/main.o" "$target_dir/rx-none-elf/debug/librx_core_smoke.a" \
+  "$tmp/start.o" "$tmp/main.o" "$target_dir/rxv1-none-elf/debug/librx_core_smoke.a" \
   "$libgcc" || exit 1
 
 # run-rust-test.sh's way: the ELF is loaded into the SDRAM and runs from

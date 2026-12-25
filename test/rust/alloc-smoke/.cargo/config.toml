@@ -1,10 +1,6 @@
 [build]
-target = "rx-none-elf"
+target = "rxv1-none-elf"
 
-[target.rx-none-elf]
+[target.rxv1-none-elf]
 # QEMU models an RX62N, which is RXv1.
-rustflags = ["-C", "link-arg=-Tlink.x", "-C", "target-cpu=rxv1"]
-
-[unstable]
-build-std = ["core", "alloc"]
-build-std-features = ["compiler-builtins-mem"]
+rustflags = ["-C", "link-arg=-Tlink.x"]

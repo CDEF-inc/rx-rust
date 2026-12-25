@@ -19,14 +19,14 @@
 #   rom      rxv2-insns, in the code flash (it moves   -> build/hw/rom
 #            EXTB, which the RAM start-up uses)
 #   codegen  test/codegen (llc -mcpu=rxv3, -O0 / -O2), in RAM -> build/hw/codegen
-#   rust     test/rust/core-smoke (target-cpu=rxv3,  -> build/hw/rust
+#   rust     test/rust/core-smoke (rxv3fd-none-elf,  -> build/hw/rust
 #            release / dev), in RAM
 #   rt       rx-rt applications, test/rust/isr-save,    -> build/hw/rt
 #            isr-bank, hw-irq, hw-pac, hw-icu, hw-time, hw-dma, hw-reset, hw-hal, hw-uart, hw-spi, hw-spi-async, hw-adc, hw-pwm,
 #            hw-i2c
 #            (the board tests with the board's feature),
-#            alloc-smoke, float-smoke (also with +flush-denormals: float-smoke-fd)
-#            (target-cpu=rxv3, release / dev), in the code flash with
+#            alloc-smoke, float-smoke (also soft-float with IEEE denormals:
+#            float-smoke-sf) (rxv3fd-none-elf, release / dev), in the code flash with
 #            test/hw/rx72m-memory.x, booted from the reset vector
 #   examples examples/* (blinky, serial-echo with the board's feature;  -> build/hw/examples
 #            release, target-cpu and memory.x as for rt), in the code
@@ -85,6 +85,9 @@ features() {
   echo "$f"
 }
 groups=("$@"); [ ${#groups[@]} -gt 0 ] || groups=("${all[@]}")
+# Both boards' cores are RXv3 with the DFPU (RXv3e on the RX74N / RX74M:
+# -C target-cpu=$cpu adds its instructions to the program's own code).
+rx_target=rxv3fd-none-elf
 GCCFLAGS="-mcpu=rx600 -m64bit-doubles"
 libgcc=$("$G/rx-elf-gcc" $GCCFLAGS -print-libgcc-file-name)
 LD=${RX_LD:-$root/build/llvm/bin/ld.lld}
@@ -178,12 +181,11 @@ for g in "${groups[@]}"; do
       "$G/rx-elf-gcc" $GCCFLAGS -O2 -c "$crate/main.c" -o "$d/main.o"
       for profile in release dev; do
         (cd "$crate" &&
-         RUSTC=$root/rust/build/$host/stage1/bin/rustc RUSTC_BOOTSTRAP=1 \
+         RUSTC=$root/rust/build/$host/stage1/bin/rustc \
          RUSTFLAGS="-C target-cpu=$cpu" PATH=$G:$PATH \
          "$root/rust/build/$host/stage0/bin/cargo" build -q --profile "$profile" \
-           --target rx-none-elf -Zbuild-std=core \
-           -Zbuild-std-features=compiler-builtins-mem --target-dir "$tdir")
-        lib=$(ls "$tdir/rx-none-elf/$([ "$profile" = dev ] && echo debug || echo "$profile")"/lib*.a | head -1)
+           --target "$rx_target" --target-dir "$tdir")
+        lib=$(ls "$tdir/$rx_target/$([ "$profile" = dev ] && echo debug || echo "$profile")"/lib*.a | head -1)
         "$LD" $nowarn --gc-sections -T "$T/$ram_ld" \
           -o "$d/core-smoke-$profile.elf" "$d/start.o" "$d/main.o" "$lib" "$libgcc"
         sym "$d/core-smoke-$profile.elf"
@@ -191,14 +193,16 @@ for g in "${groups[@]}"; do
       done ;;
     rt)
       d=$out/rt; mkdir -p "$d"
-      # NAME or NAME:SUFFIX:RUSTFLAGS[:FEATURES] (float-smoke also with the
-      # FPU / DFPU; some also with linker relaxation; hw-clock at 600 MHz)
+      # NAME or NAME:SUFFIX:RUSTFLAGS[:FEATURES] (float-smoke also in
+      # soft-float with IEEE denormals, -sf; some also with linker
+      # relaxation; hw-clock at 600 MHz). -sf builds core from source, so
+      # that it does not flush denormals either.
       for spec in isr-save isr-bank "${peripherals[@]}" alloc-smoke float-smoke \
-                  "float-smoke:-fd:-C target-feature=+flush-denormals" \
+                  "float-smoke:-sf:-C target-feature=-flush-denormals" \
                   "isr-save:-relax:-C target-feature=+relax" \
                   "isr-bank:-relax:-C target-feature=+relax" \
                   "alloc-smoke:-relax:-C target-feature=+relax" \
-                  "float-smoke:-fd-relax:-C target-feature=+flush-denormals,+relax"; do
+                  "float-smoke:-relax:-C target-feature=+relax"; do
         IFS=: read -r crate suffix extra more <<< "$spec"
         feats=$(features "$crate" "$more")
         # Other RUSTFLAGS rebuild everything (the PACs too): a target
@@ -207,13 +211,14 @@ for g in "${groups[@]}"; do
         for profile in release dev; do
           # RUSTFLAGS replaces the crate's rustflags (isr-save's are for QEMU's
           # rx62n), so it gives the linker script too.
+          std=; [ "$suffix" = -sf ] && std="-Zbuild-std=core -Zbuild-std-features=compiler-builtins-mem"
           (cd "$root/test/rust/$crate" &&
            RUSTC=$root/rust/build/$host/stage1/bin/rustc RUSTC_BOOTSTRAP=1 \
            RUSTFLAGS="-C link-arg=-Tlink.x -C target-cpu=$cpu $extra $linker_flag" \
            RX_MEMORY_X=$T/$memory_x PATH=$G:$PATH \
            "$root/rust/build/$host/stage0/bin/cargo" build -q --profile "$profile" \
-             ${feats:+--features "$feats"} --target-dir "$tdir")
-          cp "$tdir/rx-none-elf/$([ "$profile" = dev ] && echo debug || echo "$profile")/$crate" \
+             --target "$rx_target" $std ${feats:+--features "$feats"} --target-dir "$tdir")
+          cp "$tdir/$rx_target/$([ "$profile" = dev ] && echo debug || echo "$profile")/$crate" \
             "$d/$crate$suffix-$profile.elf"
           sym "$d/$crate$suffix-$profile.elf"
           echo "built $d/$crate$suffix-$profile.elf"
@@ -224,15 +229,15 @@ for g in "${groups[@]}"; do
       tdir=$(target_dir "$out/examples-target")
       for crate in "${examples[@]}"; do
         feats=$(features "$crate")
-        # The crate's .cargo/config.toml has the target and build-std;
-        # RUSTFLAGS replaces its rustflags, for this board's target-cpu.
+        # The prebuilt core of rxv3fd-none-elf; RUSTFLAGS replaces the
+        # crate's rustflags, for this board's target-cpu.
         (cd "$root/examples/$crate" &&
-         RUSTC=$root/rust/build/$host/stage1/bin/rustc RUSTC_BOOTSTRAP=1 \
+         RUSTC=$root/rust/build/$host/stage1/bin/rustc \
          RUSTFLAGS="-C link-arg=-Tlink.x -C target-cpu=$cpu $linker_flag" \
          RX_MEMORY_X=$T/$memory_x PATH=$G:$PATH \
          "$root/rust/build/$host/stage0/bin/cargo" build -q --release \
-           ${feats:+--features "$feats"} --target-dir "$tdir")
-        cp "$tdir/rx-none-elf/release/$crate" "$d/$crate.elf"
+           --target "$rx_target" ${feats:+--features "$feats"} --target-dir "$tdir")
+        cp "$tdir/$rx_target/release/$crate" "$d/$crate.elf"
         sym "$d/$crate.elf"
         echo "built $d/$crate.elf"
       done ;;
@@ -241,11 +246,11 @@ for g in "${groups[@]}"; do
       tdir=$(target_dir "$out/lldb-target")
       # RUSTFLAGS replaces the crate's rustflags (for QEMU's rx62n).
       (cd "$root/test/rust/lldb-demo" &&
-       RUSTC=$root/rust/build/$host/stage1/bin/rustc RUSTC_BOOTSTRAP=1 \
+       RUSTC=$root/rust/build/$host/stage1/bin/rustc \
        RUSTFLAGS="-C link-arg=-Tlink.x -C target-cpu=$cpu $linker_flag" \
        RX_MEMORY_X=$T/$memory_x PATH=$G:$PATH \
-       "$root/rust/build/$host/stage0/bin/cargo" build -q --target-dir "$tdir")
-      cp "$tdir/rx-none-elf/debug/lldb-demo" "$d/lldb-demo.elf"
+       "$root/rust/build/$host/stage0/bin/cargo" build -q --target "$rx_target" --target-dir "$tdir")
+      cp "$tdir/$rx_target/debug/lldb-demo" "$d/lldb-demo.elf"
       echo "built $d/lldb-demo.elf" ;;
     coretests)
       # library/coretests (test/rust/coretests with the rx74n feature), in
@@ -259,10 +264,10 @@ for g in "${groups[@]}"; do
         tdir=$(target_dir "$out/coretests-target-$name")
         exe=$(cd "$src" &&
           RUSTC=$root/rust/build/$host/stage1/bin/rustc RUSTC_BOOTSTRAP=1 \
-          RUSTFLAGS="-C link-arg=-Tcoretests-rx74n.x -C target-cpu=$cpu $linker_flag" \
+          RUSTFLAGS="-C link-arg=-Tcoretests-rx74n.x -C target-cpu=$cpu -C target-feature=-flush-denormals $linker_flag" \
           PATH=$G:$PATH \
           "$root/rust/build/$host/stage0/bin/cargo" test -q --no-run --release \
-            --features rx74n --target-dir "$tdir" \
+            --target "$rx_target" --features rx74n --target-dir "$tdir" \
             --message-format=json-render-diagnostics 2> "$d/coretests-$name.build.log" |
           sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)
         [ -n "$exe" ] || { grep -E '^error' -A12 "$d/coretests-$name.build.log" | head -60
