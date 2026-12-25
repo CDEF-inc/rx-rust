@@ -124,12 +124,12 @@ pub mod float {
             intrinsics::log2(self)
         }
         fn powf(self, n: f16) -> f16 {
-            intrinsics::powf16(self, n)
+            intrinsics::powf(self, n)
         }
     }
 
     macro_rules! std_float {
-        ($tr:ident, $t:ident, $powf:ident, $acosh:ident, $asinh:ident, $cosh:ident,
+        ($tr:ident, $t:ident, $acosh:ident, $asinh:ident, $cosh:ident,
          $lgamma_r:ident, $log1p:ident, $tgamma:ident) => {
             pub trait $tr: Sized {
                 fn div_euclid(self, rhs: Self) -> Self;
@@ -163,7 +163,7 @@ pub mod float {
                     core::$t::math::powi(self, n)
                 }
                 fn powf(self, n: $t) -> $t {
-                    intrinsics::$powf(self, n)
+                    intrinsics::powf(self, n)
                 }
                 fn sqrt(self) -> $t {
                     core::$t::math::sqrt(self)
@@ -213,8 +213,8 @@ pub mod float {
         };
     }
 
-    std_float!(StdF32, f32, powf32, acoshf, asinhf, coshf, lgammaf_r, log1pf, tgammaf);
-    std_float!(StdF64, f64, powf64, acosh, asinh, cosh, lgamma_r, log1p, tgamma);
+    std_float!(StdF32, f32, acoshf, asinhf, coshf, lgammaf_r, log1pf, tgammaf);
+    std_float!(StdF64, f64, acosh, asinh, cosh, lgamma_r, log1p, tgamma);
 
     // The methods coretests also calls in constants.
     pub const trait StdF32Const: Sized {
