@@ -36,6 +36,8 @@ import os
 import re
 import sys
 import tarfile
+import time
+import urllib.error
 import urllib.request
 
 sys.dont_write_bytecode = True  # no scripts/__pycache__
@@ -66,14 +68,18 @@ def fetch(url, cache, sha256=None):
             if not sha256 or hashlib.sha256(data).hexdigest() == sha256:
                 return data
     req = urllib.request.Request(url, headers={"User-Agent": "rx-rust-licenses"})
-    for attempt in range(3):
+    # A busy server (crates.io's CDN answers 503 "Backend.max_conn reached")
+    # often recovers in seconds: wait longer each time. A 4xx will not.
+    for attempt in range(6):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 data = r.read()
             break
-        except OSError:
-            if attempt == 2:
-                raise
+        except OSError as e:
+            client = isinstance(e, urllib.error.HTTPError) and e.code < 500
+            if client or attempt == 5:
+                raise SystemExit(f"{url}: {e}")
+            time.sleep(5 << attempt)
     if sha256 and hashlib.sha256(data).hexdigest() != sha256:
         raise SystemExit(f"{url}: SHA-256 is not {sha256}")
     if path:
