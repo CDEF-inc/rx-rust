@@ -296,13 +296,15 @@ done
 unset RX_CPU
 # rxv3f-none-elf (RXv3 without the DFPU: RX66T, RX660) has no QEMU model of
 # its own: run it on -cpu rxv3, and check that it has no DFPU instruction.
+# One group, so that the check runs after the build of the ELF it reads, on
+# the same shard.
 for p in release dev; do
-  run "rxv3f rust float-smoke $p" env RX_CPU=rxv3 RX_TARGET=rxv3f-none-elf PROFILE=$p \
+  run -g "rom rxv3f" "rxv3f rust float-smoke $p" env RX_CPU=rxv3 RX_TARGET=rxv3f-none-elf PROFILE=$p \
     bash "$S/run-rust-rom.sh" "$root/test/rust/float-smoke"
-  run "rxv3f rust qemu-demo $p" env RX_CPU=rxv3 RX_TARGET=rxv3f-none-elf PROFILE=$p \
+  run -g "rom rxv3f" "rxv3f rust qemu-demo $p" env RX_CPU=rxv3 RX_TARGET=rxv3f-none-elf PROFILE=$p \
     bash "$S/run-rust-rom.sh"
 done
-run "rxv3f no DFPU" bash "$S/check-no-dfpu.sh" \
+run -g "rom rxv3f" "rxv3f no DFPU" bash "$S/check-no-dfpu.sh" \
   "$root/build/rust-rom/rxv3/rxv3f-none-elf/release/float-smoke"
 # The deprecated rx-none-elf (removed at the 1.102 port): qemu-demo on its
 # prebuilt core, RXv1 code as the target's own default CPU is rxv3.
