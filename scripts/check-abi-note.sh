@@ -31,7 +31,7 @@ $LLC -target-abi=gnu "$T/after_stack.ll" -o after_gnu.o
 $LLC "$T/caller.ll" -o caller_ccrx.o
 $LLC -target-abi=gnu "$T/caller.ll" -o caller_gnu.o
 $LLC -target-abi=gnu "$T/neutral.ll" -o neutral_gnu.o
-RUSTC_BOOTSTRAP=1 "$RUSTC" --target rx-none-elf --crate-type lib --emit obj \
+RUSTC_BOOTSTRAP=1 "$RUSTC" --target rxv3fd-none-elf --crate-type lib --emit obj \
   -C opt-level=2 -A internal_features "$T/lib.rs" -o rust.o
 # An object of an older rustc: no note, and its .comment.
 "$B/llvm-objcopy" --remove-section=.note.rx.abi rust.o old_rust.o

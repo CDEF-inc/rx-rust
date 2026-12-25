@@ -1,10 +1,10 @@
 [build]
-target = "rx-none-elf"
+target = "rxv1-none-elf"
 
-[target.rx-none-elf]
+[target.rxv1-none-elf]
 # QEMU's RX62N is RXv1. coretests.x (test/) puts the program in the 16 MB
 # SDRAM.
-rustflags = ["-C", "link-arg=-Tcoretests.x", "-C", "target-cpu=rxv1"]
+rustflags = ["-C", "link-arg=-Tcoretests.x"]
 
 [unstable]
 build-std = ["core", "alloc"]

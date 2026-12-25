@@ -7,16 +7,18 @@
 #
 #   run-rust-rom.sh [CRATE_DIR]    (default test/rust/qemu-demo)
 # PROFILE=dev|release (default release), RUN_SECONDS (default 3). RX_CPU
-# picks the CPU model (see cpu.sh; it replaces the target-cpu and
-# target-feature flags of the crate's .cargo/config.toml, which are for
-# QEMU's default rx62n). RUST_EXTRA_FLAGS adds rustc flags (with RX_CPU),
+# picks the CPU model and the target (see cpu.sh; it replaces the target and
+# the rustflags of the crate's .cargo/config.toml, which are for QEMU's
+# default rx62n). RX_TARGET builds for another target (with RX_CPU's
+# flags), e.g. the deprecated rx-none-elf. BUILD_STD=1 builds core from
+# source (-Zbuild-std) instead of linking the sysroot's prebuilt one: for
+# flags that change how core's code behaves, such as flush-denormals. RUST_EXTRA_FLAGS adds rustc flags (with RX_CPU),
 # e.g. "-C target-feature=+flush-denormals", in a separate target
 # directory. QEMU and QEMU_FLAGS as in qemu-run.sh. TOOLCHAIN=DIR uses an
 # unpacked dist-toolchain.sh archive instead of the builds in this tree:
 # its rustc, cargo, rx-elf-* tools and qemu-system-rx (check-dist.sh).
 # NO_BOOTSTRAP=1 builds as a user of the stable toolchain does: without
-# RUSTC_BOOTSTRAP, so cargo ignores the crate's [unstable] build-std and the
-# program links the sysroot's prebuilt rx-none-elf core.
+# RUSTC_BOOTSTRAP (and without BUILD_STD).
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -27,7 +29,7 @@ G=$root/gnu/install/bin
 host=x86_64-unknown-linux-gnu
 cargo=$root/rust/build/$host/stage0/bin/cargo
 rustc=$root/rust/build/$host/stage1/bin/rustc
-target_dir=$root/build/rust-rom/${TOOLCHAIN:+dist-}${NO_BOOTSTRAP:+stable-}${RX_CPU:-default}${RUST_EXTRA_FLAGS:+-$(echo "$RUST_EXTRA_FLAGS" | md5sum | cut -c1-8)}
+target_dir=$root/build/rust-rom/${TOOLCHAIN:+dist-}${NO_BOOTSTRAP:+stable-}${BUILD_STD:+std-}${RX_CPU:-default}${RUST_EXTRA_FLAGS:+-$(echo "$RUST_EXTRA_FLAGS" | md5sum | cut -c1-8)}
 if [ -n "${TOOLCHAIN:-}" ]; then
   G=$TOOLCHAIN/bin cargo=$TOOLCHAIN/bin/cargo rustc=$TOOLCHAIN/bin/rustc
   : "${QEMU:=$TOOLCHAIN/bin/qemu-system-rx}"
@@ -44,18 +46,25 @@ else
   export RUSTC_BOOTSTRAP=1
 fi
 export PATH=$G:$PATH
-if [ -n "${RUST_EXTRA_FLAGS:-}" ] && [ -z "${RUST_CPU_FLAGS:-}" ]; then
-  echo "RUST_EXTRA_FLAGS needs RX_CPU" >&2
+if [ -n "${RUST_EXTRA_FLAGS:-}${RX_TARGET:-}" ] && [ -z "${RX_CPU:-}" ]; then
+  echo "RUST_EXTRA_FLAGS and RX_TARGET need RX_CPU" >&2
   exit 2
 fi
-if [ -n "${RUST_CPU_FLAGS:-}" ]; then
-  # RUSTFLAGS replaces the crate's rustflags, so give the linker script too.
-  export RUSTFLAGS="-C link-arg=-Tlink.x $RUST_CPU_FLAGS ${RUST_EXTRA_FLAGS:-}"
+build=(--profile "$profile" --target-dir "$target_dir")
+if [ -n "${RX_CPU:-}" ]; then
+  # The crate's rustflags are for its own target, so give the linker script
+  # too.
+  export RUSTFLAGS="-C link-arg=-Tlink.x ${RUST_CPU_FLAGS:-} ${RUST_EXTRA_FLAGS:-}"
+  build+=(--target "$RUST_TARGET")
+  target=$RUST_TARGET
+else
+  target=$(sed -n 's/^target = "\(.*\)"/\1/p' "$crate/.cargo/config.toml" | head -1)
 fi
-(cd "$crate" && "$cargo" build --profile "$profile" --target-dir "$target_dir")
+[ -z "${BUILD_STD:-}" ] || build+=(-Zbuild-std=core -Zbuild-std-features=compiler-builtins-mem)
+(cd "$crate" && "$cargo" build "${build[@]}")
 
 name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)
-elf=$target_dir/rx-none-elf/$([ "$profile" = dev ] && echo debug || echo "$profile")/$name
+elf=$target_dir/$target/$([ "$profile" = dev ] && echo debug || echo "$profile")/$name
 "$G/rx-elf-size" -A "$elf" | awk '$2 != 0 && $1 !~ /^\.debug/'
 
 tmp=$(mktemp -d)

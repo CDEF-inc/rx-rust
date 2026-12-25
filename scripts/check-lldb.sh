@@ -32,15 +32,15 @@ if [ -z "${QEMU:-}" ]; then
 fi
 . "$root/scripts/cpu.sh"
 crate=$root/test/rust/lldb-demo
-flags="${RUST_CPU_FLAGS:-}${RUST_EXTRA_FLAGS:+ $RUST_EXTRA_FLAGS}"
+flags="${RX_CPU:+$RUST_TARGET }${RUST_CPU_FLAGS:-}${RUST_EXTRA_FLAGS:+ $RUST_EXTRA_FLAGS}"
 target_dir=$root/build/lldb-demo${flags:+-$(echo "$flags" | md5sum | cut -c1-8)}
-# RUSTFLAGS replaces the crate's rustflags (rxv1), so give them too.
-export RUSTFLAGS=${flags:+-C link-arg=-Tlink.x ${RUST_CPU_FLAGS:--C target-cpu=rxv1} ${RUST_EXTRA_FLAGS:-}}
+# RUSTFLAGS replaces the crate's rustflags, so give the linker script too.
+export RUSTFLAGS=${flags:+-C link-arg=-Tlink.x ${RUST_CPU_FLAGS:-} ${RUST_EXTRA_FLAGS:-}}
 [ -n "$RUSTFLAGS" ] || unset RUSTFLAGS
 (cd "$crate" && RUSTC=$root/rust/build/$host/stage1/bin/rustc RUSTC_BOOTSTRAP=1 \
   "$root/rust/build/$host/stage0/bin/cargo" build -q --profile "$profile" \
-  --target-dir "$target_dir") || exit 1
-elf=$target_dir/rx-none-elf/$([ "$profile" = dev ] && echo debug || echo "$profile")/lldb-demo
+  --target "$RUST_TARGET" --target-dir "$target_dir") || exit 1
+elf=$target_dir/$RUST_TARGET/$([ "$profile" = dev ] && echo debug || echo "$profile")/lldb-demo
 
 tmp=$(mktemp -d)
 trap 'kill $qemu 2>/dev/null; rm -rf "$tmp"' EXIT

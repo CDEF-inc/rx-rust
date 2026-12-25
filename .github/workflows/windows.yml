@@ -49,8 +49,8 @@ jobs:
           qemu=$(grep -v '^#' scripts/qemu.commit)
           s=${{ hashFiles('scripts/build-windows.sh', 'scripts/bootstrap.toml.in', 'scripts/setup.sh') }}
           {
-            # -c: the pack has the prebuilt rx-none-elf core.
-            echo "rustc=rustc-$v-$rust-$s-c"
+            # -t: the pack has the prebuilt cores of the RX targets.
+            echo "rustc=rustc-$v-$rust-$s-t"
             echo "lldb=lldb-$v-$llvm-$s"
             # -p: the pack has qemu-windows.packages (for the SBOM); -l: and
             # the packages' license files (for THIRD_PARTY_LICENSES).
@@ -135,8 +135,9 @@ jobs:
           h=rust/build/$host
           case ${{ matrix.part }} in
           rustc)
-            ls $h/stage1/lib/rustlib/rx-none-elf/lib/libcore-*.rlib
-            p="build/llvm/bin/lld.exe build/llvm/bin/llvm-*.exe $h/stage1/bin $h/stage1/lib/rustlib/$host $h/stage1/lib/rustlib/rx-none-elf $h/stage0/bin/cargo.exe" ;;
+            rx="rxv1-none-elf rxv2f-none-elf rxv3f-none-elf rxv3fd-none-elf rx-none-elf"
+            for t in $rx; do ls $h/stage1/lib/rustlib/$t/lib/libcore-*.rlib; done
+            p="build/llvm/bin/lld.exe build/llvm/bin/llvm-*.exe $h/stage1/bin $h/stage1/lib/rustlib/$host $(for t in $rx; do echo $h/stage1/lib/rustlib/$t; done) $h/stage0/bin/cargo.exe" ;;
           lldb) p="build/lldb/bin/lldb.exe build/lldb/bin/liblldb.dll" ;;
           qemu) p="build/qemu-windows build/qemu-windows.packages build/qemu-windows-licenses" ;;
           esac

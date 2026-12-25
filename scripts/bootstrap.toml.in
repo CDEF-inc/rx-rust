@@ -8,9 +8,11 @@ change-id = "ignore"
 download-ci-llvm = false
 
 [build]
-# rx-none-elf: bootstrap also builds core, alloc and compiler_builtins for it,
-# which the dist archives ship, so programs build without -Zbuild-std.
-target = ["x86_64-unknown-linux-gnu", "rx-none-elf"]
+# The RX targets: bootstrap also builds core, alloc and compiler_builtins for
+# each, which the dist archives ship, so programs build without -Zbuild-std.
+# rx-none-elf is deprecated and goes at the 1.102 port.
+target = ["x86_64-unknown-linux-gnu", "rxv1-none-elf", "rxv2f-none-elf",
+          "rxv3f-none-elf", "rxv3fd-none-elf", "rx-none-elf"]
 # Do not let bootstrap reset src/llvm-project (it carries the RX backend).
 submodules = false
 docs = false
@@ -37,14 +39,35 @@ debug-assertions = false
 [target.x86_64-unknown-linux-gnu]
 llvm-config = "@ROOT@/build/llvm/bin/llvm-config"
 
-[target.rx-none-elf]
-# The prebuilt core etc. are RXv1 code, which runs on every RX core; a
-# program's own code still follows its target-cpu.
-rustflags = ["-Ctarget-cpu=rxv1"]
 # No C for RX: compiler_builtins is Rust-only (with its mem feature, which
 # bootstrap turns on for no-std targets). bootstrap still wants a C compiler
 # and an archiver for every target; the host's stand in (setup.sh puts
-# MSVC's on Windows), as nothing is compiled with them.
+# MSVC's on Windows), as nothing is compiled with them. Each target's core
+# follows its own CPU and features (the f targets flush denormals).
+[target.rxv1-none-elf]
+optimized-compiler-builtins = false
+cc = "cc"
+ar = "ar"
+
+[target.rxv2f-none-elf]
+optimized-compiler-builtins = false
+cc = "cc"
+ar = "ar"
+
+[target.rxv3f-none-elf]
+optimized-compiler-builtins = false
+cc = "cc"
+ar = "ar"
+
+[target.rxv3fd-none-elf]
+optimized-compiler-builtins = false
+cc = "cc"
+ar = "ar"
+
+[target.rx-none-elf]
+# Deprecated. Its prebuilt core etc. stay RXv1 code, which runs on every RX
+# core; a program's own code still follows its target-cpu.
+rustflags = ["-Ctarget-cpu=rxv1"]
 optimized-compiler-builtins = false
 cc = "cc"
 ar = "ar"

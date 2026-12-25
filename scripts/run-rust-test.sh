@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds a no_std Rust staticlib for rx-none-elf with -Zbuild-std=core (stage1
-# rustc, stage0 cargo), links it with a GCC-compiled C driver and libgcc, and
-# runs it on QEMU.
+# Builds a no_std Rust staticlib for the RX target of RX_CPU (stage1 rustc
+# with its prebuilt core, stage0 cargo), links it with a GCC-compiled C
+# driver and libgcc, and runs it on QEMU.
 #
 #   run-rust-test.sh [CRATE_DIR]   (default test/rust/core-smoke; the crate
 #                                   has main.c next to Cargo.toml)
-# PROFILE=dev|release (default release). RX_CPU picks the CPU model (see
-# cpu.sh; default RXv1 code on QEMU's rx62n). RX_LD is the linker (default
+# PROFILE=dev|release (default release). RX_CPU picks the CPU model and the
+# target (see cpu.sh; default rxv1-none-elf on QEMU's rx62n). RX_LD is the linker (default
 # build/llvm's ld.lld).
 set -eu
 
@@ -22,17 +22,14 @@ target_dir=$root/build/rust-test/${RX_CPU:-default}
 GCCFLAGS="-mcpu=rx600 -m64bit-doubles"
 libgcc=$("$G/rx-elf-gcc" $GCCFLAGS -print-libgcc-file-name)
 
-# -Zbuild-std reads the library sources of the stage1 sysroot.
 export RUSTC=$stage1/bin/rustc
-export RUSTC_BOOTSTRAP=1
-# The target's default CPU is rxv3; QEMU's default core is RXv1.
-export RUSTFLAGS=${RUST_CPU_FLAGS:-"-C target-cpu=rxv1"}
+export RUSTFLAGS=${RUST_CPU_FLAGS:-}
+[ -n "$RUSTFLAGS" ] || unset RUSTFLAGS
 export PATH=$G:$PATH
-(cd "$crate" && "$cargo" build --profile "$profile" --target rx-none-elf \
-  -Zbuild-std=core -Zbuild-std-features=compiler-builtins-mem \
+(cd "$crate" && "$cargo" build --profile "$profile" --target "$RUST_TARGET" \
   --target-dir "$target_dir")
 
-dir=$target_dir/rx-none-elf/$([ "$profile" = dev ] && echo debug || echo "$profile")
+dir=$target_dir/$RUST_TARGET/$([ "$profile" = dev ] && echo debug || echo "$profile")
 # The crates share the target directory: pick this crate's library.
 name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)
 lib=$dir/lib${name//-/_}.a
