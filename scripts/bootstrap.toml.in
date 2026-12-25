@@ -17,14 +17,14 @@ docs = false
 extended = false
 # rustc crates need 1-3 GB of memory each.
 jobs = 4
-# Appended to rustc -V ("rustc 1.100.0 (b216d1858 2026-11-14) (CDEF-inc RX
+# Appended to rustc -V ("rustc 1.101.0 (<commit> <date>) (CDEF-inc RX
 # fork)"), so this toolchain is not taken for an official Rust release. It is
 # also part of the crate IDs: crates built by another rustc do not mix in.
 description = "CDEF-inc RX fork"
 
 [rust]
-# The channel of the rust branch (src/ci/channel): "stable" on rx-1.100, so
-# rustc says 1.100.0 (with its commit) instead of 1.100.0-dev. Unstable
+# The channel of the rust branch (src/ci/channel): "stable" on rx-1.101, so
+# rustc says 1.101.0 (with its commit) instead of 1.101.0-dev. Unstable
 # features (-Zbuild-std) then need RUSTC_BOOTSTRAP=1; asm!, c-variadic
 # definitions and the target features of RX are stable in the fork.
 channel = "auto-detect"
